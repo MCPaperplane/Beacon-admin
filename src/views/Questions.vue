@@ -1,0 +1,656 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { api } from '../api'
+import { uploadMedia, uploadVideo } from '../media'
+
+const loading = ref(false)
+const list = ref<any[]>([])
+const total = ref(0)
+const query = reactive({
+  page: 1,
+  pageSize: 20,
+  keyword: '',
+  status: '',
+  access: '',
+  ownerType: '',
+  visibility: '',
+  reviewStatus: ''
+})
+
+const tagOptions = ref<any[]>([])
+const knowledgeOptions = ref<any[]>([])
+
+const dialogVisible = ref(false)
+const saving = ref(false)
+const editingId = ref<number | null>(null)
+const uploading = ref(false)
+const uploadingVideo = ref(false)
+const form = reactive<any>({
+  type: '单选题',
+  stem: '',
+  options: [],
+  images: [],
+  difficulty: 'medium',
+  isRealExam: 0,
+  year: 0,
+  access: 'free',
+  trialSeconds: 0,
+  visibility: 'public',
+  reviewStatus: 'approved',
+  status: 'draft',
+  sort: 0,
+  tagIds: [],
+  knowledgePointIds: []
+})
+
+const solutionVisible = ref(false)
+const solutionLoading = ref(false)
+const solutions = ref<any[]>([])
+const activeQuestion = ref<any>(null)
+const solutionFormVisible = ref(false)
+const solutionSaving = ref(false)
+const editingSolutionId = ref<number | null>(null)
+const solutionForm = reactive<any>({
+  type: 'article',
+  title: '',
+  answer: '',
+  content: '',
+  assets: [],
+  mediaUrl: '',
+  coverUrl: '',
+  durationSeconds: 0,
+  sort: 0,
+  status: 'draft'
+})
+const assetsText = ref('')
+
+const solutionTypes = [
+  { value: 'article', label: '图文' },
+  { value: 'video', label: '视频' },
+  { value: 'image', label: '答案图片' },
+  { value: 'pdf', label: 'PDF' },
+  { value: 'audio', label: '音频' }
+]
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await api.get('/api/v1/admin/questions', query)
+    list.value = data.list || []
+    total.value = data.total || 0
+  } catch (e: any) {
+    ElMessage.error(e.message || '加载题目失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadMeta() {
+  try {
+    const [tags, kps] = await Promise.all([
+      api.get('/api/v1/admin/tags'),
+      api.get('/api/v1/admin/knowledge-points')
+    ])
+    tagOptions.value = tags || []
+    knowledgeOptions.value = kps || []
+  } catch {
+    // 元数据失败不阻塞主流程
+  }
+}
+
+function resetForm() {
+  editingId.value = null
+  Object.assign(form, {
+    type: '单选题',
+    stem: '',
+    options: [],
+    images: [],
+    difficulty: 'medium',
+    isRealExam: 0,
+    year: 0,
+    access: 'free',
+    trialSeconds: 0,
+    visibility: 'public',
+    reviewStatus: 'approved',
+    status: 'draft',
+    sort: 0,
+    tagIds: [],
+    knowledgePointIds: []
+  })
+}
+
+function openCreate() {
+  resetForm()
+  dialogVisible.value = true
+}
+
+async function openEdit(row: any) {
+  resetForm()
+  try {
+    const detail = await api.get(`/api/v1/admin/questions/${row.id}`)
+    editingId.value = row.id
+    Object.assign(form, {
+      type: detail.type || '单选题',
+      stem: detail.stem || '',
+      options: detail.options || [],
+      images: detail.images || [],
+      difficulty: detail.difficulty || 'medium',
+      isRealExam: detail.isRealExam || 0,
+      year: detail.year || 0,
+      access: detail.access || 'free',
+      trialSeconds: detail.trialSeconds || 0,
+      visibility: detail.visibility || 'public',
+      reviewStatus: detail.reviewStatus || 'approved',
+      status: detail.status || 'draft',
+      sort: detail.sort || 0,
+      tagIds: detail.tagIds || [],
+      knowledgePointIds: detail.knowledgePointIds || []
+    })
+    dialogVisible.value = true
+  } catch (e: any) {
+    ElMessage.error(e.message || '加载题目详情失败')
+  }
+}
+
+function addOption() {
+  const key = String.fromCharCode(65 + form.options.length)
+  form.options.push({ key, text: '' })
+}
+
+function removeOption(index: number) {
+  form.options.splice(index, 1)
+}
+
+function onAccessChange(value: string) {
+  if (value === 'free') {
+    form.trialSeconds = 0
+  }
+}
+
+async function uploadFile(file: File): Promise<any> {
+  return uploadMedia(file)
+}
+
+async function uploadQuestionImage(event: any) {
+  const file = event?.target?.files?.[0] || event?.file
+  if (!file) return
+  uploading.value = true
+  try {
+    const resp = await uploadFile(file)
+    if (resp?.url) {
+      form.images.push(resp.url)
+    }
+    ElMessage.success('上传成功')
+  } catch (e: any) {
+    ElMessage.error(e.message || '上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function save() {
+  if (!form.stem.trim()) {
+    ElMessage.warning('请填写题干')
+    return
+  }
+  saving.value = true
+  try {
+    if (editingId.value) {
+      await api.put(`/api/v1/admin/questions/${editingId.value}`, form)
+    } else {
+      await api.post('/api/v1/admin/questions', form)
+    }
+    ElMessage.success('保存成功')
+    dialogVisible.value = false
+    await load()
+  } catch (e: any) {
+    ElMessage.error(e.message || '保存失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function remove(row: any) {
+  try {
+    await ElMessageBox.confirm(`确认删除题目 #${row.id}？`, '提示', { type: 'warning' })
+    await api.delete(`/api/v1/admin/questions/${row.id}`)
+    ElMessage.success('已删除')
+    await load()
+  } catch {
+    // 取消或失败
+  }
+}
+
+async function changeStatus(row: any, status: string) {
+  try {
+    await api.post(`/api/v1/admin/questions/${row.id}/status`, { status })
+    row.status = status
+    ElMessage.success('状态已更新')
+  } catch (e: any) {
+    ElMessage.error(e.message || '更新失败')
+  }
+}
+
+async function openSolutions(row: any) {
+  activeQuestion.value = row
+  solutionVisible.value = true
+  await loadSolutions()
+}
+
+async function loadSolutions() {
+  if (!activeQuestion.value) return
+  solutionLoading.value = true
+  try {
+    solutions.value = (await api.get(`/api/v1/admin/questions/${activeQuestion.value.id}/solutions`)) || []
+  } catch (e: any) {
+    ElMessage.error(e.message || '加载题解失败')
+  } finally {
+    solutionLoading.value = false
+  }
+}
+
+function resetSolutionForm() {
+  editingSolutionId.value = null
+  Object.assign(solutionForm, {
+    type: 'article',
+    title: '',
+    answer: '',
+    content: '',
+    assets: [],
+    mediaUrl: '',
+    coverUrl: '',
+    durationSeconds: 0,
+    sort: 0,
+    status: 'draft'
+  })
+  assetsText.value = ''
+}
+
+function openSolutionCreate() {
+  resetSolutionForm()
+  solutionFormVisible.value = true
+}
+
+function openSolutionEdit(row: any) {
+  editingSolutionId.value = row.id
+  Object.assign(solutionForm, {
+    type: row.type,
+    title: row.title || '',
+    answer: row.answer || '',
+    content: row.content || '',
+    assets: row.assets || [],
+    mediaUrl: row.mediaUrl || '',
+    coverUrl: row.coverUrl || '',
+    durationSeconds: row.durationSeconds || 0,
+    sort: row.sort || 0,
+    status: row.status || 'draft'
+  })
+  assetsText.value = (row.assets || []).join('\n')
+  solutionFormVisible.value = true
+}
+
+async function uploadSolutionAsset(event: any) {
+  const file = event?.target?.files?.[0] || event?.file
+  if (!file) return
+  try {
+    const resp = await uploadFile(file)
+    if (resp?.url) {
+      solutionForm.assets.push(resp.url)
+      assetsText.value = solutionForm.assets.join('\n')
+    }
+  } catch (e: any) {
+    ElMessage.error(e.message || '上传失败')
+  }
+}
+
+async function uploadSolutionVideo(event: any) {
+  const file = event?.target?.files?.[0] || event?.file
+  if (!file) return
+  uploadingVideo.value = true
+  try {
+    const resp = await uploadVideo(file)
+    if (resp?.url) {
+      solutionForm.mediaUrl = resp.url
+    }
+    ElMessage.success('视频上传成功')
+  } catch (e: any) {
+    ElMessage.error(e.message || '视频上传失败')
+  } finally {
+    uploadingVideo.value = false
+  }
+}
+
+async function saveSolution() {
+  if (!activeQuestion.value) return
+  solutionForm.assets = assetsText.value.split('\n').map((s) => s.trim()).filter(Boolean)
+  if (solutionForm.type !== 'article' && !solutionForm.mediaUrl && !solutionForm.assets.length) {
+    ElMessage.warning('请上传视频/PDF/音频或图片')
+    return
+  }
+  solutionSaving.value = true
+  try {
+    if (editingSolutionId.value) {
+      await api.put(`/api/v1/admin/solutions/${editingSolutionId.value}`, solutionForm)
+    } else {
+      await api.post(`/api/v1/admin/questions/${activeQuestion.value.id}/solutions`, solutionForm)
+    }
+    ElMessage.success('题解已保存')
+    solutionFormVisible.value = false
+    await loadSolutions()
+    await load()
+  } catch (e: any) {
+    ElMessage.error(e.message || '保存题解失败')
+  } finally {
+    solutionSaving.value = false
+  }
+}
+
+async function changeSolutionStatus(row: any, status: string) {
+  try {
+    await api.post(`/api/v1/admin/solutions/${row.id}/status`, { status })
+    row.status = status
+    ElMessage.success('题解状态已更新')
+  } catch (e: any) {
+    ElMessage.error(e.message || '更新失败')
+  }
+}
+
+async function removeSolution(row: any) {
+  try {
+    await ElMessageBox.confirm('确认删除该题解？绑定文件会一并清理。', '提示', { type: 'warning' })
+    await api.delete(`/api/v1/admin/solutions/${row.id}`)
+    ElMessage.success('已删除')
+    await loadSolutions()
+    await load()
+  } catch {
+    // 取消或失败
+  }
+}
+
+onMounted(() => {
+  load()
+  loadMeta()
+})
+</script>
+
+<template>
+  <el-card>
+    <div class="toolbar">
+      <el-input v-model="query.keyword" placeholder="题干关键词" clearable style="width: 200px" />
+      <el-select v-model="query.status" placeholder="状态" clearable style="width: 130px">
+        <el-option label="草稿" value="draft" />
+        <el-option label="已发布" value="published" />
+        <el-option label="已下架" value="disabled" />
+      </el-select>
+      <el-select v-model="query.access" placeholder="权限" clearable style="width: 120px">
+        <el-option label="免费" value="free" />
+        <el-option label="会员" value="member" />
+      </el-select>
+      <el-select v-model="query.ownerType" placeholder="来源" clearable style="width: 130px">
+        <el-option label="管理端" value="admin" />
+        <el-option label="用户上传" value="user" />
+      </el-select>
+      <el-select v-model="query.visibility" placeholder="可见性" clearable style="width: 130px">
+        <el-option label="公开" value="public" />
+        <el-option label="私有" value="private" />
+      </el-select>
+      <el-select v-model="query.reviewStatus" placeholder="审核" clearable style="width: 130px">
+        <el-option label="待审核" value="pending" />
+        <el-option label="通过" value="approved" />
+        <el-option label="驳回" value="rejected" />
+      </el-select>
+      <el-button type="primary" @click="query.page = 1; load()">查询</el-button>
+      <el-button type="success" @click="openCreate">新增题目</el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="list" border>
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="stem" label="题干" min-width="240" show-overflow-tooltip />
+      <el-table-column label="来源" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.ownerType === 'user' ? 'warning' : 'info'">{{ row.ownerType === 'user' ? '用户上传' : '管理端' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="可见性" width="90">
+        <template #default="{ row }">{{ row.visibility === 'private' ? '私有' : '公开' }}</template>
+      </el-table-column>
+      <el-table-column label="试看" width="80">
+        <template #default="{ row }">{{ row.trialSeconds ? `${row.trialSeconds}s` : '-' }}</template>
+      </el-table-column>
+      <el-table-column label="题解" width="70">
+        <template #default="{ row }">{{ row.solutionCount || 0 }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ row.status }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="审核" width="90">
+        <template #default="{ row }">{{ row.reviewStatus }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="260" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="warning" @click="openSolutions(row)">题解</el-button>
+          <el-button v-if="row.status !== 'published'" link type="success" @click="changeStatus(row, 'published')">发布</el-button>
+          <el-button v-else link type="warning" @click="changeStatus(row, 'disabled')">下架</el-button>
+          <el-button link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-pagination
+      class="pager"
+      layout="total, prev, pager, next, sizes"
+      :total="total"
+      v-model:current-page="query.page"
+      v-model:page-size="query.pageSize"
+      :page-sizes="[10, 20, 50]"
+      @current-change="load"
+      @size-change="load"
+    />
+
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑题目' : '新增题目'" width="760px">
+      <el-form label-width="90px">
+        <el-form-item label="题型">
+          <el-select v-model="form.type" filterable allow-create default-first-option style="width: 200px">
+            <el-option label="单选题" value="单选题" />
+            <el-option label="多选题" value="多选题" />
+            <el-option label="判断题" value="判断题" />
+            <el-option label="计算题" value="计算题" />
+            <el-option label="简答题" value="简答题" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="题干">
+          <el-input v-model="form.stem" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="题干图片">
+          <div class="assets">
+            <div v-for="(url, idx) in form.images" :key="url" class="asset-row">
+              <el-input v-model="form.images[idx]" />
+              <el-button link type="danger" @click="form.images.splice(idx, 1)">删除</el-button>
+            </div>
+            <el-upload :show-file-list="false" :auto-upload="false" :on-change="uploadQuestionImage">
+              <el-button link type="primary" :loading="uploading">+ 上传图片</el-button>
+            </el-upload>
+          </div>
+        </el-form-item>
+        <el-form-item label="选项">
+          <div class="options">
+            <div v-for="(opt, idx) in form.options" :key="idx" class="option-row">
+              <el-input v-model="opt.key" style="width: 70px" placeholder="键" />
+              <el-input v-model="opt.text" placeholder="选项内容" />
+              <el-button link type="danger" @click="removeOption(idx)">删除</el-button>
+            </div>
+            <el-button link type="primary" @click="addOption">+ 添加选项</el-button>
+          </div>
+        </el-form-item>
+        <el-form-item label="难度">
+          <el-select v-model="form.difficulty" style="width: 150px">
+            <el-option label="简单" value="easy" />
+            <el-option label="中等" value="medium" />
+            <el-option label="困难" value="hard" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="权限">
+          <el-select v-model="form.access" style="width: 150px" @change="onAccessChange">
+            <el-option label="免费" value="free" />
+            <el-option label="会员" value="member" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="试看时长">
+          <el-input-number
+            v-model="form.trialSeconds"
+            :min="0"
+            :max="1800"
+            :step="30"
+            :disabled="form.access === 'free'"
+            style="width: 150px"
+          />
+          <span class="form-hint">秒，0 表示不可试看，仅会员题可设置</span>
+        </el-form-item>
+        <el-form-item label="可见性">
+          <el-select v-model="form.visibility" style="width: 150px">
+            <el-option label="公开" value="public" />
+            <el-option label="私有" value="private" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="审核">
+          <el-select v-model="form.reviewStatus" style="width: 150px">
+            <el-option label="待审核" value="pending" />
+            <el-option label="通过" value="approved" />
+            <el-option label="驳回" value="rejected" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="form.status" style="width: 150px">
+            <el-option label="草稿" value="draft" />
+            <el-option label="已发布" value="published" />
+            <el-option label="已下架" value="disabled" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="标签">
+          <el-select v-model="form.tagIds" multiple filterable style="width: 100%">
+            <el-option v-for="tag in tagOptions" :key="tag.id" :label="`${tag.name} (#${tag.id})`" :value="tag.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="知识点">
+          <el-select v-model="form.knowledgePointIds" multiple filterable style="width: 100%">
+            <el-option v-for="kp in knowledgeOptions" :key="kp.id" :label="`${kp.name} (#${kp.id})`" :value="kp.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="solutionVisible" :title="`题解管理 · #${activeQuestion?.id || ''}`" width="820px">
+      <div class="toolbar">
+        <el-button type="success" @click="openSolutionCreate">新增题解</el-button>
+      </div>
+      <el-table v-loading="solutionLoading" :data="solutions" border>
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="type" label="类型" width="100" />
+        <el-table-column prop="title" label="标题" min-width="140" />
+        <el-table-column prop="sort" label="排序" width="70" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openSolutionEdit(row)">编辑</el-button>
+            <el-button v-if="row.status !== 'published'" link type="success" @click="changeSolutionStatus(row, 'published')">发布</el-button>
+            <el-button v-else link type="warning" @click="changeSolutionStatus(row, 'disabled')">下架</el-button>
+            <el-button link type="danger" @click="removeSolution(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-divider content-position="left">题解编辑</el-divider>
+      <el-form v-if="solutionFormVisible" label-width="90px">
+        <el-form-item label="类型">
+          <el-select v-model="solutionForm.type" style="width: 160px">
+            <el-option v-for="t in solutionTypes" :key="t.value" :label="t.label" :value="t.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="标题"><el-input v-model="solutionForm.title" /></el-form-item>
+        <el-form-item label="答案"><el-input v-model="solutionForm.answer" /></el-form-item>
+        <el-form-item label="正文">
+          <el-input v-model="solutionForm.content" type="textarea" :rows="5" placeholder="图文题解正文，支持 Markdown" />
+        </el-form-item>
+        <el-form-item label="资源/图片">
+          <div class="assets">
+            <el-input v-model="assetsText" type="textarea" :rows="3" placeholder="每行一个 URL，可上传后自动填入" />
+            <el-upload :show-file-list="false" :auto-upload="false" :on-change="uploadSolutionAsset">
+              <el-button link type="primary">+ 上传文件</el-button>
+            </el-upload>
+          </div>
+        </el-form-item>
+        <el-form-item label="媒体地址">
+          <div class="assets">
+            <el-input v-model="solutionForm.mediaUrl" placeholder="视频 / PDF / 音频地址" />
+            <el-upload
+              v-if="solutionForm.type === 'video'"
+              :show-file-list="false"
+              :auto-upload="false"
+              accept="video/*"
+              :on-change="uploadSolutionVideo"
+            >
+              <el-button link type="primary" :loading="uploadingVideo">+ 上传视频</el-button>
+            </el-upload>
+          </div>
+        </el-form-item>
+        <el-form-item label="封面">
+          <el-input v-model="solutionForm.coverUrl" />
+        </el-form-item>
+        <el-form-item label="时长(秒)"><el-input-number v-model="solutionForm.durationSeconds" :min="0" /></el-form-item>
+        <el-form-item label="排序"><el-input-number v-model="solutionForm.sort" :min="0" /></el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="solutionForm.status" style="width: 150px">
+            <el-option label="草稿" value="draft" />
+            <el-option label="已发布" value="published" />
+            <el-option label="已下架" value="disabled" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="solutionSaving" @click="saveSolution">保存题解</el-button>
+          <el-button @click="solutionFormVisible = false">收起</el-button>
+        </el-form-item>
+      </el-form>
+    </el-dialog>
+  </el-card>
+</template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.pager {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+.form-hint {
+  margin-left: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.options,
+.assets {
+  width: 100%;
+}
+.option-row,
+.asset-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+</style>

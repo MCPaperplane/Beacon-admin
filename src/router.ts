@@ -1,0 +1,42 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { TOKEN_KEY } from './api'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: () => import('./views/Login.vue') },
+    {
+      path: '/',
+      component: () => import('./layouts/AdminLayout.vue'),
+      redirect: '/dashboard',
+      children: [
+        { path: 'dashboard', name: 'dashboard', component: () => import('./views/Dashboard.vue'), meta: { title: '数据看板' } },
+        { path: 'users', name: 'users', component: () => import('./views/Users.vue'), meta: { title: '用户管理' } },
+        { path: 'questions', name: 'questions', component: () => import('./views/Questions.vue'), meta: { title: '题库管理' } },
+        { path: 'tags', name: 'tags', component: () => import('./views/Tags.vue'), meta: { title: '标签配置' } },
+        { path: 'membership/plans', name: 'plans', component: () => import('./views/MembershipPlans.vue'), meta: { title: '会员配置' } },
+        { path: 'membership/orders', name: 'membership-orders', component: () => import('./views/MembershipOrders.vue'), meta: { title: '会员订单' } },
+        { path: 'membership/records', name: 'membership-records', component: () => import('./views/MembershipRecords.vue'), meta: { title: '会员明细' } },
+        { path: 'refunds', name: 'refunds', component: () => import('./views/Refunds.vue'), meta: { title: '售后工单' } }
+      ]
+    }
+  ]
+})
+
+router.beforeEach((to) => {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (to.path !== '/login' && !token) {
+    return { path: '/login' }
+  }
+  if (to.path === '/login' && token) {
+    return { path: '/dashboard' }
+  }
+  return true
+})
+
+router.afterEach((to) => {
+  const title = (to.meta.title as string) || ''
+  document.title = title ? `${title} - Beacon 管理后台` : 'Beacon 管理后台'
+})
+
+export default router
