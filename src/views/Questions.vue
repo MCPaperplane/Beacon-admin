@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { uploadMedia, uploadVideo } from '../media'
@@ -19,7 +19,71 @@ const query = reactive({
 })
 
 const tagOptions = ref<any[]>([])
-const knowledgeOptions = ref<any[]>([])
+const tagGroups = ref<any[]>([])
+
+/** 标签按标签组分组展示，知识点即「知识点」组下的标签。 */
+const groupedTags = computed(() =>
+  tagGroups.value
+    .map((group) => ({ ...group, tags: tagOptions.value.filter((tag) => tag.groupId === group.id) }))
+    .filter((group) => group.tags.length > 0)
+)
+
+/** 标签父子联动：选中子标签自动补父标签，取消父标签同时取消所有后代。 */
+const tagByID = computed(() => {
+  const map = new Map<number, any>()
+  for (const tag of tagOptions.value) map.set(tag.id, tag)
+  return map
+})
+
+function tagAncestors(id: number): number[] {
+  const ancestors: number[] = []
+  let current = tagByID.value.get(id)
+  while (current?.parentId) {
+    ancestors.push(current.parentId)
+    current = tagByID.value.get(current.parentId)
+  }
+  return ancestors
+}
+
+function tagDescendants(id: number): number[] {
+  const descendants: number[] = []
+  const stack = [id]
+  while (stack.length) {
+    const current = stack.pop() as number
+    for (const tag of tagOptions.value) {
+      if (tag.parentId === current) {
+        descendants.push(tag.id)
+        stack.push(tag.id)
+      }
+    }
+  }
+  return descendants
+}
+
+function withAncestors(ids: number[]): number[] {
+  const result = new Set(ids)
+  for (const id of ids) {
+    for (const ancestor of tagAncestors(id)) result.add(ancestor)
+  }
+  return Array.from(result)
+}
+
+let lastTagIDs: number[] = []
+
+function syncTagSelection(nextIDs: number[]) {
+  const prev = new Set(lastTagIDs)
+  const next = new Set(nextIDs)
+  for (const id of nextIDs) {
+    if (prev.has(id)) continue
+    for (const ancestor of tagAncestors(id)) next.add(ancestor)
+  }
+  for (const id of lastTagIDs) {
+    if (next.has(id)) continue
+    for (const descendant of tagDescendants(id)) next.delete(descendant)
+  }
+  form.tagIds = Array.from(next)
+  lastTagIDs = [...form.tagIds]
+}
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -40,8 +104,7 @@ const form = reactive<any>({
   reviewStatus: 'approved',
   status: 'draft',
   sort: 0,
-  tagIds: [],
-  knowledgePointIds: []
+  tagIds: []
 })
 
 const solutionVisible = ref(false)
@@ -65,13 +128,42 @@ const solutionForm = reactive<any>({
 })
 const assetsText = ref('')
 
-const solutionTypes = [
-  { value: 'article', label: '图文' },
-  { value: 'video', label: '视频' },
-  { value: 'image', label: '答案图片' },
-  { value: 'pdf', label: 'PDF' },
-  { value: 'audio', label: '音频' }
-]
+const STATUS_TEXT: Record<string, string> = { draft: '草稿', published: '已发布', disabled: '已下架' }
+const REVIEW_TEXT: Record<string, string> = { pending: '待审核', approved: '已通过', rejected: '已驳回' }
+const SOLUTION_TYPE_TEXT: Record<string, string> = {
+  article: '公式',
+  image: '笔记',
+  pdf: '笔记',
+  video: '视频',
+  audio: '音频'
+}
+
+function textOf(map: Record<string, string>, key: string): string {
+  return map[key] || key || '-'
+}
+
+/** 题解类型去重后的展示文案，例如 article+image 显示为「公式、笔记」。 */
+function solutionLabels(types: string[] | undefined): string[] {
+  const labels: string[] = []
+  for (const type of types || []) {
+    const label = textOf(SOLUTION_TYPE_TEXT, type)
+    if (!labels.includes(label)) labels.push(label)
+  }
+  return labels
+}
+
+/** 题解在管理端的三种形态：公式（图文）、笔记（图片/PDF）、视频。 */
+const solutionKinds = [
+  { value: 'formula', label: '公式' },
+  { value: 'note', label: '笔记' },
+  { value: 'video', label: '视频' }
+] as const
+const solutionKind = ref<'formula' | 'note' | 'video'>('formula')
+
+/** el-upload 的 on-change 回调参数是 UploadFile，真实文件在 raw 上。 */
+function pickFile(event: any): File | null {
+  return event?.raw || event?.target?.files?.[0] || event?.file || null
+}
 
 async function load() {
   loading.value = true
@@ -88,12 +180,12 @@ async function load() {
 
 async function loadMeta() {
   try {
-    const [tags, kps] = await Promise.all([
+    const [tags, groups] = await Promise.all([
       api.get('/api/v1/admin/tags'),
-      api.get('/api/v1/admin/knowledge-points')
+      api.get('/api/v1/admin/tag-groups')
     ])
     tagOptions.value = tags || []
-    knowledgeOptions.value = kps || []
+    tagGroups.value = groups || []
   } catch {
     // 元数据失败不阻塞主流程
   }
@@ -115,9 +207,9 @@ function resetForm() {
     reviewStatus: 'approved',
     status: 'draft',
     sort: 0,
-    tagIds: [],
-    knowledgePointIds: []
+    tagIds: []
   })
+  lastTagIDs = []
 }
 
 function openCreate() {
@@ -144,9 +236,9 @@ async function openEdit(row: any) {
       reviewStatus: detail.reviewStatus || 'approved',
       status: detail.status || 'draft',
       sort: detail.sort || 0,
-      tagIds: detail.tagIds || [],
-      knowledgePointIds: detail.knowledgePointIds || []
+      tagIds: withAncestors(detail.tagIds || [])
     })
+    lastTagIDs = [...form.tagIds]
     dialogVisible.value = true
   } catch (e: any) {
     ElMessage.error(e.message || '加载题目详情失败')
@@ -173,7 +265,7 @@ async function uploadFile(file: File): Promise<any> {
 }
 
 async function uploadQuestionImage(event: any) {
-  const file = event?.target?.files?.[0] || event?.file
+  const file = pickFile(event)
   if (!file) return
   uploading.value = true
   try {
@@ -252,6 +344,7 @@ async function loadSolutions() {
 
 function resetSolutionForm() {
   editingSolutionId.value = null
+  solutionKind.value = 'formula'
   Object.assign(solutionForm, {
     type: 'article',
     title: '',
@@ -274,6 +367,7 @@ function openSolutionCreate() {
 
 function openSolutionEdit(row: any) {
   editingSolutionId.value = row.id
+  solutionKind.value = row.type === 'article' ? 'formula' : row.type === 'video' ? 'video' : row.type === 'audio' ? 'video' : 'note'
   Object.assign(solutionForm, {
     type: row.type,
     title: row.title || '',
@@ -291,7 +385,7 @@ function openSolutionEdit(row: any) {
 }
 
 async function uploadSolutionAsset(event: any) {
-  const file = event?.target?.files?.[0] || event?.file
+  const file = pickFile(event)
   if (!file) return
   try {
     const resp = await uploadFile(file)
@@ -305,7 +399,7 @@ async function uploadSolutionAsset(event: any) {
 }
 
 async function uploadSolutionVideo(event: any) {
-  const file = event?.target?.files?.[0] || event?.file
+  const file = pickFile(event)
   if (!file) return
   uploadingVideo.value = true
   try {
@@ -323,10 +417,36 @@ async function uploadSolutionVideo(event: any) {
 
 async function saveSolution() {
   if (!activeQuestion.value) return
-  solutionForm.assets = assetsText.value.split('\n').map((s) => s.trim()).filter(Boolean)
-  if (solutionForm.type !== 'article' && !solutionForm.mediaUrl && !solutionForm.assets.length) {
-    ElMessage.warning('请上传视频/PDF/音频或图片')
-    return
+  const assets = assetsText.value.split('\n').map((s) => s.trim()).filter(Boolean)
+  solutionForm.assets = assets
+  if (solutionKind.value === 'formula') {
+    solutionForm.type = 'article'
+    solutionForm.mediaUrl = ''
+  } else if (solutionKind.value === 'video') {
+    solutionForm.type = 'video'
+    if (!solutionForm.mediaUrl.trim()) {
+      ElMessage.warning('请填写视频地址或上传视频')
+      return
+    }
+  } else {
+    if (!assets.length && !solutionForm.mediaUrl.trim()) {
+      ElMessage.warning('请上传笔记图片/PDF，或填写对应 COS 地址')
+      return
+    }
+    const pdfs = assets.filter((url) => /\.pdf(\?|#|$)/i.test(url))
+    if (pdfs.length) {
+      if (assets.length > 1) {
+        ElMessage.warning('PDF 笔记只能上传一个文件')
+        return
+      }
+      solutionForm.type = 'pdf'
+      solutionForm.mediaUrl = pdfs[0]
+      solutionForm.assets = []
+      assetsText.value = ''
+    } else {
+      solutionForm.type = 'image'
+      solutionForm.mediaUrl = assets[0] || solutionForm.mediaUrl.trim()
+    }
   }
   solutionSaving.value = true
   try {
@@ -415,19 +535,29 @@ onMounted(() => {
       <el-table-column label="可见性" width="90">
         <template #default="{ row }">{{ row.visibility === 'private' ? '私有' : '公开' }}</template>
       </el-table-column>
+      <el-table-column label="权限" width="90">
+        <template #default="{ row }">
+          <el-tag :type="row.access === 'member' ? 'warning' : 'success'">{{ row.access === 'member' ? '会员' : '免费' }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="试看" width="80">
         <template #default="{ row }">{{ row.trialSeconds ? `${row.trialSeconds}s` : '-' }}</template>
       </el-table-column>
-      <el-table-column label="题解" width="70">
-        <template #default="{ row }">{{ row.solutionCount || 0 }}</template>
+      <el-table-column label="题解" width="170">
+        <template #default="{ row }">
+          <template v-if="row.solutionTypes?.length">
+            <el-tag v-for="label in solutionLabels(row.solutionTypes)" :key="label" size="small" class="solution-tag">{{ label }}</el-tag>
+          </template>
+          <span v-else>-</span>
+        </template>
       </el-table-column>
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ row.status }}</el-tag>
+          <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ textOf(STATUS_TEXT, row.status) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="审核" width="90">
-        <template #default="{ row }">{{ row.reviewStatus }}</template>
+        <template #default="{ row }">{{ textOf(REVIEW_TEXT, row.reviewStatus) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
@@ -531,13 +661,10 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="标签">
-          <el-select v-model="form.tagIds" multiple filterable style="width: 100%">
-            <el-option v-for="tag in tagOptions" :key="tag.id" :label="`${tag.name} (#${tag.id})`" :value="tag.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="知识点">
-          <el-select v-model="form.knowledgePointIds" multiple filterable style="width: 100%">
-            <el-option v-for="kp in knowledgeOptions" :key="kp.id" :label="`${kp.name} (#${kp.id})`" :value="kp.id" />
+          <el-select v-model="form.tagIds" multiple filterable style="width: 100%" @change="syncTagSelection">
+            <el-option-group v-for="group in groupedTags" :key="group.id" :label="group.name">
+              <el-option v-for="tag in group.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
+            </el-option-group>
           </el-select>
         </el-form-item>
       </el-form>
@@ -553,12 +680,14 @@ onMounted(() => {
       </div>
       <el-table v-loading="solutionLoading" :data="solutions" border>
         <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="type" label="类型" width="100" />
+        <el-table-column label="类型" width="80">
+          <template #default="{ row }">{{ textOf(SOLUTION_TYPE_TEXT, row.type) }}</template>
+        </el-table-column>
         <el-table-column prop="title" label="标题" min-width="140" />
         <el-table-column prop="sort" label="排序" width="70" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ row.status }}</el-tag>
+            <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ textOf(STATUS_TEXT, row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
@@ -574,41 +703,49 @@ onMounted(() => {
       <el-divider content-position="left">题解编辑</el-divider>
       <el-form v-if="solutionFormVisible" label-width="90px">
         <el-form-item label="类型">
-          <el-select v-model="solutionForm.type" style="width: 160px">
-            <el-option v-for="t in solutionTypes" :key="t.value" :label="t.label" :value="t.value" />
+          <el-select v-model="solutionKind" style="width: 160px">
+            <el-option v-for="t in solutionKinds" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="标题"><el-input v-model="solutionForm.title" /></el-form-item>
-        <el-form-item label="答案"><el-input v-model="solutionForm.answer" /></el-form-item>
-        <el-form-item label="正文">
-          <el-input v-model="solutionForm.content" type="textarea" :rows="5" placeholder="图文题解正文，支持 Markdown" />
-        </el-form-item>
-        <el-form-item label="资源/图片">
-          <div class="assets">
-            <el-input v-model="assetsText" type="textarea" :rows="3" placeholder="每行一个 URL，可上传后自动填入" />
-            <el-upload :show-file-list="false" :auto-upload="false" :on-change="uploadSolutionAsset">
-              <el-button link type="primary">+ 上传文件</el-button>
-            </el-upload>
-          </div>
-        </el-form-item>
-        <el-form-item label="媒体地址">
-          <div class="assets">
-            <el-input v-model="solutionForm.mediaUrl" placeholder="视频 / PDF / 音频地址" />
-            <el-upload
-              v-if="solutionForm.type === 'video'"
-              :show-file-list="false"
-              :auto-upload="false"
-              accept="video/*"
-              :on-change="uploadSolutionVideo"
-            >
-              <el-button link type="primary" :loading="uploadingVideo">+ 上传视频</el-button>
-            </el-upload>
-          </div>
-        </el-form-item>
-        <el-form-item label="封面">
-          <el-input v-model="solutionForm.coverUrl" />
-        </el-form-item>
-        <el-form-item label="时长(秒)"><el-input-number v-model="solutionForm.durationSeconds" :min="0" /></el-form-item>
+
+        <template v-if="solutionKind === 'formula'">
+          <el-form-item label="答案"><el-input v-model="solutionForm.answer" /></el-form-item>
+          <el-form-item label="正文">
+            <el-input v-model="solutionForm.content" type="textarea" :rows="5" placeholder="公式题解正文，支持 Markdown" />
+          </el-form-item>
+        </template>
+
+        <template v-else-if="solutionKind === 'note'">
+          <el-form-item label="笔记文件">
+            <div class="assets">
+              <el-input v-model="assetsText" type="textarea" :rows="3" placeholder="每行一个图片或 PDF 的 COS 地址" />
+              <el-upload :show-file-list="false" :auto-upload="false" accept="image/*,.pdf" :on-change="uploadSolutionAsset">
+                <el-button link type="primary">+ 上传图片 / PDF</el-button>
+              </el-upload>
+              <span class="form-hint">图片可多张；PDF 只能一个</span>
+            </div>
+          </el-form-item>
+        </template>
+
+        <template v-else>
+          <el-form-item label="视频地址">
+            <div class="assets">
+              <el-input v-model="solutionForm.mediaUrl" placeholder="VOD 视频地址" />
+              <el-upload
+                :show-file-list="false"
+                :auto-upload="false"
+                accept="video/*"
+                :on-change="uploadSolutionVideo"
+              >
+                <el-button link type="primary" :loading="uploadingVideo">+ 上传视频</el-button>
+              </el-upload>
+            </div>
+          </el-form-item>
+          <el-form-item label="封面"><el-input v-model="solutionForm.coverUrl" placeholder="封面图地址" /></el-form-item>
+          <el-form-item label="时长(秒)"><el-input-number v-model="solutionForm.durationSeconds" :min="0" /></el-form-item>
+        </template>
+
         <el-form-item label="排序"><el-input-number v-model="solutionForm.sort" :min="0" /></el-form-item>
         <el-form-item label="状态">
           <el-select v-model="solutionForm.status" style="width: 150px">
@@ -652,5 +789,8 @@ onMounted(() => {
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
+}
+.solution-tag {
+  margin-right: 4px;
 }
 </style>
