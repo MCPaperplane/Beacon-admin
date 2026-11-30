@@ -21,19 +21,36 @@ const query = reactive({
 const tagOptions = ref<any[]>([])
 const tagGroups = ref<any[]>([])
 
-/** 标签按标签组分组展示，知识点即「知识点」组下的标签。 */
-const groupedTags = computed(() =>
-  tagGroups.value
-    .map((group) => ({ ...group, tags: tagOptions.value.filter((tag) => tag.groupId === group.id) }))
-    .filter((group) => group.tags.length > 0)
-)
-
-/** 标签父子联动：选中子标签自动补父标签，取消父标签同时取消所有后代。 */
+/** 标签按标签组分组展示；组合名带上父标签路径，避免不同科目下同名子组难以区分。 */
 const tagByID = computed(() => {
   const map = new Map<number, any>()
   for (const tag of tagOptions.value) map.set(tag.id, tag)
   return map
 })
+const groupByID = computed(() => {
+  const map = new Map<number, any>()
+  for (const group of tagGroups.value) map.set(group.id, group)
+  return map
+})
+
+function groupPath(group: any): string {
+  if (!group?.parentTagId) return group?.name || ''
+  const parentTag = tagByID.value.get(group.parentTagId)
+  const parentGroup = parentTag ? groupByID.value.get(parentTag.groupId) : undefined
+  return `${parentGroup ? groupPath(parentGroup) + ' / ' : ''}${parentTag?.name || ''} / ${group.name}`
+}
+
+const groupedTags = computed(() =>
+  tagGroups.value
+    .map((group) => ({
+      ...group,
+      label: groupPath(group),
+      tags: tagOptions.value.filter((tag) => tag.groupId === group.id)
+    }))
+    .filter((group) => group.tags.length > 0)
+)
+
+/** 标签父子联动：选中子标签自动补父标签，取消父标签同时取消所有后代。 */
 
 function tagAncestors(id: number): number[] {
   const ancestors: number[] = []
@@ -115,7 +132,7 @@ const solutionFormVisible = ref(false)
 const solutionSaving = ref(false)
 const editingSolutionId = ref<number | null>(null)
 const solutionForm = reactive<any>({
-  type: 'article',
+  type: 'formula',
   title: '',
   answer: '',
   content: '',
@@ -131,18 +148,16 @@ const assetsText = ref('')
 const STATUS_TEXT: Record<string, string> = { draft: '草稿', published: '已发布', disabled: '已下架' }
 const REVIEW_TEXT: Record<string, string> = { pending: '待审核', approved: '已通过', rejected: '已驳回' }
 const SOLUTION_TYPE_TEXT: Record<string, string> = {
-  article: '公式',
-  image: '笔记',
-  pdf: '笔记',
-  video: '视频',
-  audio: '音频'
+  formula: '公式',
+  note: '笔记',
+  video: '视频'
 }
 
 function textOf(map: Record<string, string>, key: string): string {
   return map[key] || key || '-'
 }
 
-/** 题解类型去重后的展示文案，例如 article+image 显示为「公式、笔记」。 */
+/** 题解类型去重后的展示文案，例如 formula+note 显示为「公式、笔记」。 */
 function solutionLabels(types: string[] | undefined): string[] {
   const labels: string[] = []
   for (const type of types || []) {
@@ -346,7 +361,7 @@ function resetSolutionForm() {
   editingSolutionId.value = null
   solutionKind.value = 'formula'
   Object.assign(solutionForm, {
-    type: 'article',
+    type: 'formula',
     title: '',
     answer: '',
     content: '',
@@ -367,7 +382,7 @@ function openSolutionCreate() {
 
 function openSolutionEdit(row: any) {
   editingSolutionId.value = row.id
-  solutionKind.value = row.type === 'article' ? 'formula' : row.type === 'video' ? 'video' : row.type === 'audio' ? 'video' : 'note'
+  solutionKind.value = row.type
   Object.assign(solutionForm, {
     type: row.type,
     title: row.title || '',
@@ -420,7 +435,7 @@ async function saveSolution() {
   const assets = assetsText.value.split('\n').map((s) => s.trim()).filter(Boolean)
   solutionForm.assets = assets
   if (solutionKind.value === 'formula') {
-    solutionForm.type = 'article'
+    solutionForm.type = 'formula'
     solutionForm.mediaUrl = ''
   } else if (solutionKind.value === 'video') {
     solutionForm.type = 'video'
@@ -439,12 +454,12 @@ async function saveSolution() {
         ElMessage.warning('PDF 笔记只能上传一个文件')
         return
       }
-      solutionForm.type = 'pdf'
+      solutionForm.type = 'note'
       solutionForm.mediaUrl = pdfs[0]
       solutionForm.assets = []
       assetsText.value = ''
     } else {
-      solutionForm.type = 'image'
+      solutionForm.type = 'note'
       solutionForm.mediaUrl = assets[0] || solutionForm.mediaUrl.trim()
     }
   }
@@ -662,7 +677,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="标签">
           <el-select v-model="form.tagIds" multiple filterable style="width: 100%" @change="syncTagSelection">
-            <el-option-group v-for="group in groupedTags" :key="group.id" :label="group.name">
+            <el-option-group v-for="group in groupedTags" :key="group.id" :label="group.label">
               <el-option v-for="tag in group.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
             </el-option-group>
           </el-select>
