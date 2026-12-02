@@ -4,7 +4,8 @@ export const TOKEN_KEY = 'beacon_admin_token'
 export const ADMIN_KEY = 'beacon_admin_profile'
 
 const http = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE || 'http://127.0.0.1:9888',
+  // 未显式配置时使用同源地址：生产由 nginx 同域反代，开发环境用 .env 指向本地后端
+  baseURL: import.meta.env.VITE_API_BASE || '',
   timeout: 15000
 })
 
