@@ -11,6 +11,7 @@
   "dependencies": {
     "axios": "^1.7.2",
     "element-plus": "^2.7.6",
+    "katex": "^0.16.47",
     "qrcode": "^1.5.3",
     "vod-js-sdk-v6": "^1.8.0",
     "vue": "^3.4.31",

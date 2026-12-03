@@ -1,0 +1,279 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
+
+interface Snippet {
+  label: string
+  tex: string
+  /** 插入后选中 tex 内的字符区间，方便直接改写占位内容 */
+  select?: [number, number]
+  display?: boolean
+}
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    rows?: number
+    placeholder?: string
+  }>(),
+  {
+    rows: 4,
+    placeholder: '支持 LaTeX：行内公式写作 $...$，独立公式写作 $$...$$'
+  }
+)
+
+const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
+
+const inputRef = ref<any>()
+const formulaRef = ref<any>()
+const showPreview = ref(true)
+const formulaVisible = ref(false)
+const formulaDisplay = ref(false)
+const formulaSource = ref('')
+
+const value = computed({
+  get: () => props.modelValue,
+  set: (next: string) => emit('update:modelValue', next)
+})
+
+const QUICK_SNIPPETS: Snippet[] = [
+  { label: '分数', tex: '\\frac{a}{b}', select: [6, 7] },
+  { label: '根号', tex: '\\sqrt{x}', select: [6, 7] },
+  { label: '上下标', tex: 'x_{i}^{2}' },
+  { label: '积分', tex: '\\int_{a}^{b} f(x)\\,\\mathrm{d}x' },
+  { label: '求和', tex: '\\sum_{i=1}^{n} a_i' },
+  { label: '极限', tex: '\\lim_{x \\to 0}' }
+]
+
+const PALETTE: Snippet[] = [
+  { label: '分数', tex: '\\frac{a}{b}' },
+  { label: '根号', tex: '\\sqrt{x}' },
+  { label: 'n 次根', tex: '\\sqrt[n]{x}' },
+  { label: '上标', tex: '^{2}' },
+  { label: '下标', tex: '_{n}' },
+  { label: '积分', tex: '\\int_{a}^{b}' },
+  { label: '二重积分', tex: '\\iint_{D}' },
+  { label: '求和', tex: '\\sum_{i=1}^{n}' },
+  { label: '连乘', tex: '\\prod_{i=1}^{n}' },
+  { label: '极限', tex: '\\lim_{x \\to 0}' },
+  { label: '导数', tex: '\\frac{\\mathrm{d}y}{\\mathrm{d}x}' },
+  { label: '偏导', tex: '\\frac{\\partial z}{\\partial x}' },
+  { label: '无穷', tex: '\\infty' },
+  { label: '圆周率', tex: '\\pi' },
+  { label: '阿尔法', tex: '\\alpha' },
+  { label: '贝塔', tex: '\\beta' },
+  { label: '西塔', tex: '\\theta' },
+  { label: '大于等于', tex: '\\ge' },
+  { label: '小于等于', tex: '\\le' },
+  { label: '不等于', tex: '\\ne' },
+  { label: '乘号', tex: '\\times' },
+  { label: '除号', tex: '\\div' },
+  { label: '向量', tex: '\\vec{a}' },
+  { label: '角度', tex: '\\angle ABC' },
+  { label: '三角形', tex: '\\triangle ABC' },
+  { label: '组合数', tex: '\\binom{n}{k}' },
+  { label: '对数', tex: '\\log_{a} b' },
+  { label: '矩阵', tex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
+  { label: '分段函数', tex: '\\begin{cases} x, & x \\ge 0 \\\\ 0, & x < 0 \\end{cases}' },
+  { label: '对齐推导', tex: '\\begin{aligned} a &= b + c \\\\ &= d \\end{aligned}' }
+]
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&':
+        return '&amp;'
+      case '<':
+        return '&lt;'
+      case '>':
+        return '&gt;'
+      case '"':
+        return '&quot;'
+      default:
+        return '&#39;'
+    }
+  })
+}
+
+function renderMath(tex: string, display: boolean, throwOnError = false): string {
+  try {
+    return katex.renderToString(tex, { displayMode: display, throwOnError, strict: false })
+  } catch {
+    return escapeHtml(tex)
+  }
+}
+
+/** 将题干按 $...$ / $$...$$ / \(...\) / \[...\] 分段，公式交给 KaTeX 渲染，其余文本转义后保留换行。 */
+const contentPreview = computed(() => {
+  const source = value.value
+  if (!source.trim()) return '<span class="le-empty">预览区：输入的公式会实时渲染</span>'
+  const pattern = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g
+  let html = ''
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(source)) !== null) {
+    html += escapeHtml(source.slice(cursor, match.index)).replace(/\n/g, '<br>')
+    const display = match[1] !== undefined || match[2] !== undefined
+    const tex = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim()
+    html += renderMath(tex, display)
+    cursor = match.index + match[0].length
+  }
+  html += escapeHtml(source.slice(cursor)).replace(/\n/g, '<br>')
+  return html
+})
+
+const formulaPreview = computed(() => {
+  const tex = formulaSource.value.trim()
+  if (!tex) return '<span class="le-empty">公式预览</span>'
+  const display = formulaDisplay.value
+  try {
+    return katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: false })
+  } catch {
+    return escapeHtml(tex)
+  }
+})
+
+function textareaOf(target: any): HTMLTextAreaElement | undefined {
+  return target?.textarea || undefined
+}
+
+async function insertIntoStem(snippet: Snippet) {
+  const el = textareaOf(inputRef.value)
+  const wrapped = snippet.display ? `\n$$\n${snippet.tex}\n$$\n` : `$${snippet.tex}$`
+  const start = el?.selectionStart ?? value.value.length
+  const end = el?.selectionEnd ?? start
+  value.value = value.value.slice(0, start) + wrapped + value.value.slice(end)
+  await nextTick()
+  const base = start + wrapped.indexOf(snippet.tex)
+  const caretFrom = snippet.select ? base + snippet.select[0] : base + snippet.tex.length
+  const caretTo = snippet.select ? base + snippet.select[1] : caretFrom
+  el?.focus()
+  el?.setSelectionRange(caretFrom, caretTo)
+}
+
+async function insertIntoFormula(tex: string) {
+  const el = textareaOf(formulaRef.value)
+  const start = el?.selectionStart ?? formulaSource.value.length
+  const end = el?.selectionEnd ?? start
+  formulaSource.value = formulaSource.value.slice(0, start) + tex + formulaSource.value.slice(end)
+  await nextTick()
+  const caret = start + tex.length
+  el?.focus()
+  el?.setSelectionRange(caret, caret)
+}
+
+function openFormula() {
+  formulaSource.value = ''
+  formulaDisplay.value = false
+  formulaVisible.value = true
+}
+
+async function applyFormula() {
+  const tex = formulaSource.value.trim()
+  if (!tex) {
+    ElMessage.warning('请先输入公式')
+    return
+  }
+  try {
+    katex.renderToString(tex, { displayMode: formulaDisplay.value, throwOnError: true, strict: false })
+  } catch (e: any) {
+    ElMessage.error(e?.message || '公式语法有误')
+    return
+  }
+  await insertIntoStem({ label: '', tex, display: formulaDisplay.value })
+  formulaVisible.value = false
+}
+</script>
+
+<template>
+  <div class="latex-editor">
+    <div class="le-toolbar">
+      <el-button size="small" type="primary" plain @click="openFormula">公式编辑器</el-button>
+      <el-button v-for="item in QUICK_SNIPPETS" :key="item.label" size="small" @click="insertIntoStem(item)">
+        {{ item.label }}
+      </el-button>
+      <el-button size="small" :type="showPreview ? 'primary' : 'default'" plain @click="showPreview = !showPreview">
+        {{ showPreview ? '隐藏预览' : '显示预览' }}
+      </el-button>
+    </div>
+    <el-input ref="inputRef" v-model="value" type="textarea" :rows="rows" :placeholder="placeholder" />
+    <div v-if="showPreview" class="le-preview" v-html="contentPreview" />
+    <div class="le-hint">行内公式用 $...$，独立公式用 $$...$$，也可以点击工具栏快速插入常用公式。</div>
+
+    <el-dialog v-model="formulaVisible" title="LaTeX 公式编辑器" width="600px" append-to-body>
+      <div class="le-palette">
+        <el-button v-for="item in PALETTE" :key="item.label" size="small" @click="insertIntoFormula(item.tex)">
+          {{ item.label }}
+        </el-button>
+      </div>
+      <el-input
+        ref="formulaRef"
+        v-model="formulaSource"
+        type="textarea"
+        :rows="3"
+        placeholder="例如 \frac{-b \pm \sqrt{b^2-4ac}}{2a}"
+      />
+      <div class="le-preview le-preview--formula" v-html="formulaPreview" />
+      <el-checkbox v-model="formulaDisplay" class="le-block">独立公式（$$...$$）</el-checkbox>
+      <template #footer>
+        <el-button @click="formulaVisible = false">取消</el-button>
+        <el-button type="primary" @click="applyFormula">插入到题干</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.latex-editor {
+  width: 100%;
+}
+.le-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.le-toolbar :deep(.el-button + .el-button),
+.le-palette :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.le-preview {
+  margin-top: 8px;
+  padding: 10px 12px;
+  min-height: 40px;
+  line-height: 1.9;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  overflow-x: auto;
+}
+.le-preview :deep(.katex-display) {
+  margin: 8px 0;
+}
+.le-preview--formula {
+  min-height: 60px;
+  margin-top: 10px;
+}
+.le-preview :deep(.le-empty) {
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
+}
+.le-hint {
+  margin-top: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.le-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 160px;
+  margin-bottom: 10px;
+  overflow-y: auto;
+}
+.le-block {
+  margin-top: 10px;
+}
+</style>

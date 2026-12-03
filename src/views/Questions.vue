@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { uploadMedia, uploadVideo } from '../media'
+import LatexEditor from '../components/LatexEditor.vue'
 
 const loading = ref(false)
 const list = ref<any[]>([])
@@ -40,66 +41,27 @@ function groupPath(group: any): string {
   return `${parentGroup ? groupPath(parentGroup) + ' / ' : ''}${parentTag?.name || ''} / ${group.name}`
 }
 
-const groupedTags = computed(() =>
-  tagGroups.value
-    .map((group) => ({
-      ...group,
-      label: groupPath(group),
-      tags: tagOptions.value.filter((tag) => tag.groupId === group.id)
+/** 按标签组 code 取选项；标签组名带父级路径，便于跨科目区分同名标签。 */
+function optionsOfGroup(code: string): Array<{ id: number; label: string }> {
+  return tagOptions.value
+    .filter((tag) => groupByID.value.get(tag.groupId)?.code === code)
+    .map((tag) => ({
+      id: tag.id,
+      label: `${groupPath(groupByID.value.get(tag.groupId))} / ${tag.name}`
     }))
-    .filter((group) => group.tags.length > 0)
-)
-
-/** 标签父子联动：选中子标签自动补父标签，取消父标签同时取消所有后代。 */
-
-function tagAncestors(id: number): number[] {
-  const ancestors: number[] = []
-  let current = tagByID.value.get(id)
-  while (current?.parentId) {
-    ancestors.push(current.parentId)
-    current = tagByID.value.get(current.parentId)
-  }
-  return ancestors
 }
 
-function tagDescendants(id: number): number[] {
-  const descendants: number[] = []
-  const stack = [id]
-  while (stack.length) {
-    const current = stack.pop() as number
-    for (const tag of tagOptions.value) {
-      if (tag.parentId === current) {
-        descendants.push(tag.id)
-        stack.push(tag.id)
-      }
-    }
-  }
-  return descendants
-}
+const examTags = computed(() => optionsOfGroup('exam'))
+const chapterTags = computed(() => optionsOfGroup('chapter'))
+const symbolTags = computed(() => optionsOfGroup('symbol'))
+const knowledgeTags = computed(() => optionsOfGroup('knowledge'))
 
-function withAncestors(ids: number[]): number[] {
-  const result = new Set(ids)
-  for (const id of ids) {
-    for (const ancestor of tagAncestors(id)) result.add(ancestor)
-  }
-  return Array.from(result)
-}
-
-let lastTagIDs: number[] = []
-
-function syncTagSelection(nextIDs: number[]) {
-  const prev = new Set(lastTagIDs)
-  const next = new Set(nextIDs)
-  for (const id of nextIDs) {
-    if (prev.has(id)) continue
-    for (const ancestor of tagAncestors(id)) next.add(ancestor)
-  }
-  for (const id of lastTagIDs) {
-    if (next.has(id)) continue
-    for (const descendant of tagDescendants(id)) next.delete(descendant)
-  }
-  form.tagIds = Array.from(next)
-  lastTagIDs = [...form.tagIds]
+function tagIDsOfGroup(code: string): Set<number> {
+  return new Set(
+    tagOptions.value
+      .filter((tag) => groupByID.value.get(tag.groupId)?.code === code)
+      .map((tag) => tag.id)
+  )
 }
 
 const dialogVisible = ref(false)
@@ -121,7 +83,10 @@ const form = reactive<any>({
   reviewStatus: 'approved',
   status: 'draft',
   sort: 0,
-  tagIds: []
+  examTagId: 0,
+  chapterTagId: 0,
+  symbolTagIds: [],
+  knowledgeTagIds: []
 })
 
 const solutionVisible = ref(false)
@@ -222,9 +187,11 @@ function resetForm() {
     reviewStatus: 'approved',
     status: 'draft',
     sort: 0,
-    tagIds: []
+    examTagId: 0,
+    chapterTagId: 0,
+    symbolTagIds: [],
+    knowledgeTagIds: []
   })
-  lastTagIDs = []
 }
 
 function openCreate() {
@@ -251,9 +218,11 @@ async function openEdit(row: any) {
       reviewStatus: detail.reviewStatus || 'approved',
       status: detail.status || 'draft',
       sort: detail.sort || 0,
-      tagIds: withAncestors(detail.tagIds || [])
+      examTagId: detail.examTagId || 0,
+      chapterTagId: detail.chapterTagId || 0,
+      symbolTagIds: (detail.tagIds || []).filter((id: number) => tagIDsOfGroup('symbol').has(id)),
+      knowledgeTagIds: (detail.tagIds || []).filter((id: number) => tagIDsOfGroup('knowledge').has(id))
     })
-    lastTagIDs = [...form.tagIds]
     dialogVisible.value = true
   } catch (e: any) {
     ElMessage.error(e.message || '加载题目详情失败')
@@ -303,10 +272,14 @@ async function save() {
   }
   saving.value = true
   try {
+    const payload = {
+      ...form,
+      tagIds: [...form.symbolTagIds, ...form.knowledgeTagIds]
+    }
     if (editingId.value) {
-      await api.put(`/api/v1/admin/questions/${editingId.value}`, form)
+      await api.put(`/api/v1/admin/questions/${editingId.value}`, payload)
     } else {
-      await api.post('/api/v1/admin/questions', form)
+      await api.post('/api/v1/admin/questions', payload)
     }
     ElMessage.success('保存成功')
     dialogVisible.value = false
@@ -608,7 +581,7 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="题干">
-          <el-input v-model="form.stem" type="textarea" :rows="3" />
+          <LatexEditor v-model="form.stem" :rows="3" />
         </el-form-item>
         <el-form-item label="题干图片">
           <div class="assets">
@@ -675,11 +648,24 @@ onMounted(() => {
             <el-option label="已下架" value="disabled" />
           </el-select>
         </el-form-item>
-        <el-form-item label="标签">
-          <el-select v-model="form.tagIds" multiple filterable style="width: 100%" @change="syncTagSelection">
-            <el-option-group v-for="group in groupedTags" :key="group.id" :label="group.label">
-              <el-option v-for="tag in group.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
-            </el-option-group>
+        <el-form-item label="考试科目">
+          <el-select v-model="form.examTagId" clearable filterable placeholder="单选" style="width: 240px">
+            <el-option v-for="tag in examTags" :key="tag.id" :label="tag.label" :value="tag.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="章节">
+          <el-select v-model="form.chapterTagId" clearable filterable placeholder="单选" style="width: 100%">
+            <el-option v-for="tag in chapterTags" :key="tag.id" :label="tag.label" :value="tag.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数学符号">
+          <el-select v-model="form.symbolTagIds" multiple filterable placeholder="可多选" style="width: 100%">
+            <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="知识点">
+          <el-select v-model="form.knowledgeTagIds" multiple filterable placeholder="可多选" style="width: 100%">
+            <el-option v-for="tag in knowledgeTags" :key="tag.id" :label="tag.label" :value="tag.id" />
           </el-select>
         </el-form-item>
       </el-form>
