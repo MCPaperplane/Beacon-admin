@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { uploadMedia, uploadVideo } from '../media'
 import LatexEditor from '../components/LatexEditor.vue'
+import LatexText from '../components/LatexText.vue'
 
 const loading = ref(false)
 const list = ref<any[]>([])
@@ -514,7 +515,11 @@ onMounted(() => {
 
     <el-table v-loading="loading" :data="list" border>
       <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column prop="stem" label="题干" min-width="240" show-overflow-tooltip />
+      <el-table-column label="题干" min-width="240">
+        <template #default="{ row }">
+          <div class="stem-preview"><LatexText :text="row.stem" /></div>
+        </template>
+      </el-table-column>
       <el-table-column label="来源" width="100">
         <template #default="{ row }">
           <el-tag :type="row.ownerType === 'user' ? 'warning' : 'info'">{{ row.ownerType === 'user' ? '用户上传' : '管理端' }}</el-tag>
@@ -793,5 +798,10 @@ onMounted(() => {
 }
 .solution-tag {
   margin-right: 4px;
+}
+.stem-preview {
+  max-height: 56px;
+  overflow: hidden;
+  line-height: 1.6;
 }
 </style>

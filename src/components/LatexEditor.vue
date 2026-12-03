@@ -61,10 +61,6 @@ const PALETTE: Snippet[] = [
   { label: '导数', tex: '\\frac{\\mathrm{d}y}{\\mathrm{d}x}' },
   { label: '偏导', tex: '\\frac{\\partial z}{\\partial x}' },
   { label: '无穷', tex: '\\infty' },
-  { label: '圆周率', tex: '\\pi' },
-  { label: '阿尔法', tex: '\\alpha' },
-  { label: '贝塔', tex: '\\beta' },
-  { label: '西塔', tex: '\\theta' },
   { label: '大于等于', tex: '\\ge' },
   { label: '小于等于', tex: '\\le' },
   { label: '不等于', tex: '\\ne' },
@@ -78,6 +74,50 @@ const PALETTE: Snippet[] = [
   { label: '矩阵', tex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
   { label: '分段函数', tex: '\\begin{cases} x, & x \\ge 0 \\\\ 0, & x < 0 \\end{cases}' },
   { label: '对齐推导', tex: '\\begin{aligned} a &= b + c \\\\ &= d \\end{aligned}' }
+]
+
+interface GreekLetter {
+  symbol: string
+  tex: string
+  name: string
+}
+
+// 按钮直接显示希腊字符，中文名仅作为 title 提示，避免占用按钮空间。
+const GREEK_LETTERS: GreekLetter[] = [
+  { symbol: 'α', tex: '\\alpha', name: '阿尔法' },
+  { symbol: 'β', tex: '\\beta', name: '贝塔' },
+  { symbol: 'γ', tex: '\\gamma', name: '伽马' },
+  { symbol: 'δ', tex: '\\delta', name: '德尔塔' },
+  { symbol: 'ε', tex: '\\epsilon', name: '伊普西龙' },
+  { symbol: 'ζ', tex: '\\zeta', name: '泽塔' },
+  { symbol: 'η', tex: '\\eta', name: '伊塔' },
+  { symbol: 'θ', tex: '\\theta', name: '西塔' },
+  { symbol: 'ι', tex: '\\iota', name: '约塔' },
+  { symbol: 'κ', tex: '\\kappa', name: '卡帕' },
+  { symbol: 'λ', tex: '\\lambda', name: '兰布达' },
+  { symbol: 'μ', tex: '\\mu', name: '缪' },
+  { symbol: 'ν', tex: '\\nu', name: '纽' },
+  { symbol: 'ξ', tex: '\\xi', name: '克西' },
+  { symbol: 'ο', tex: '\\omicron', name: '奥密克戎' },
+  { symbol: 'π', tex: '\\pi', name: '派' },
+  { symbol: 'ρ', tex: '\\rho', name: '柔' },
+  { symbol: 'σ', tex: '\\sigma', name: '西格玛' },
+  { symbol: 'τ', tex: '\\tau', name: '陶' },
+  { symbol: 'υ', tex: '\\upsilon', name: '宇普西龙' },
+  { symbol: 'φ', tex: '\\varphi', name: '斐' },
+  { symbol: 'χ', tex: '\\chi', name: '希' },
+  { symbol: 'ψ', tex: '\\psi', name: '普西' },
+  { symbol: 'ω', tex: '\\omega', name: '欧米伽' },
+  { symbol: 'Γ', tex: '\\Gamma', name: '伽马（大写）' },
+  { symbol: 'Δ', tex: '\\Delta', name: '德尔塔（大写）' },
+  { symbol: 'Θ', tex: '\\Theta', name: '西塔（大写）' },
+  { symbol: 'Λ', tex: '\\Lambda', name: '兰布达（大写）' },
+  { symbol: 'Ξ', tex: '\\Xi', name: '克西（大写）' },
+  { symbol: 'Π', tex: '\\Pi', name: '派（大写）' },
+  { symbol: 'Σ', tex: '\\Sigma', name: '西格玛（大写）' },
+  { symbol: 'Φ', tex: '\\Phi', name: '斐（大写）' },
+  { symbol: 'Ψ', tex: '\\Psi', name: '普西（大写）' },
+  { symbol: 'Ω', tex: '\\Omega', name: '欧米伽（大写）' }
 ]
 
 function escapeHtml(text: string): string {
@@ -203,9 +243,22 @@ async function applyFormula() {
     <div class="le-hint">行内公式用 $...$，独立公式用 $$...$$，也可以点击工具栏快速插入常用公式。</div>
 
     <el-dialog v-model="formulaVisible" title="LaTeX 公式编辑器" width="600px" append-to-body>
+      <div class="le-palette-title">常用符号</div>
       <div class="le-palette">
         <el-button v-for="item in PALETTE" :key="item.label" size="small" @click="insertIntoFormula(item.tex)">
           {{ item.label }}
+        </el-button>
+      </div>
+      <div class="le-palette-title">希腊字母</div>
+      <div class="le-palette le-palette--greek">
+        <el-button
+          v-for="item in GREEK_LETTERS"
+          :key="item.tex"
+          size="small"
+          :title="`${item.name} ${item.tex}`"
+          @click="insertIntoFormula(item.tex)"
+        >
+          <span class="le-greek">{{ item.symbol }}</span>
         </el-button>
       </div>
       <el-input
@@ -272,6 +325,20 @@ async function applyFormula() {
   max-height: 160px;
   margin-bottom: 10px;
   overflow-y: auto;
+}
+.le-palette-title {
+  margin-bottom: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.le-palette--greek :deep(.el-button) {
+  min-width: 34px;
+  padding: 5px 8px;
+}
+.le-greek {
+  font-family: 'Times New Roman', 'Symbol', serif;
+  font-size: 16px;
+  line-height: 1;
 }
 .le-block {
   margin-top: 10px;
