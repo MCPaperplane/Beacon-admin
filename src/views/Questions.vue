@@ -86,6 +86,7 @@ const form = reactive<any>({
   sort: 0,
   examTagId: 0,
   chapterTagId: 0,
+  questionNo: 0,
   symbolTagIds: [],
   knowledgeTagIds: []
 })
@@ -111,7 +112,20 @@ const solutionForm = reactive<any>({
 })
 const assetsText = ref('')
 
+const aliasVisible = ref(false)
+const aliasLoading = ref(false)
+const aliasList = ref<any[]>([])
+const aliasQuestion = ref<any>(null)
+const aliasSaving = ref(false)
+const aliasEditingId = ref<number | null>(null)
+const aliasForm = reactive({ aliasText: '' })
+
 const STATUS_TEXT: Record<string, string> = { draft: '草稿', published: '已发布', disabled: '已下架' }
+const ALIAS_SOURCE_TEXT: Record<string, string> = {
+  stem: '原题干',
+  stem_plain: '去公式题干',
+  manual: '手动'
+}
 const REVIEW_TEXT: Record<string, string> = { pending: '待审核', approved: '已通过', rejected: '已驳回' }
 const SOLUTION_TYPE_TEXT: Record<string, string> = {
   formula: '公式',
@@ -190,6 +204,7 @@ function resetForm() {
     sort: 0,
     examTagId: 0,
     chapterTagId: 0,
+    questionNo: 0,
     symbolTagIds: [],
     knowledgeTagIds: []
   })
@@ -221,6 +236,7 @@ async function openEdit(row: any) {
       sort: detail.sort || 0,
       examTagId: detail.examTagId || 0,
       chapterTagId: detail.chapterTagId || 0,
+      questionNo: detail.questionNo || 0,
       symbolTagIds: (detail.tagIds || []).filter((id: number) => tagIDsOfGroup('symbol').has(id)),
       knowledgeTagIds: (detail.tagIds || []).filter((id: number) => tagIDsOfGroup('knowledge').has(id))
     })
@@ -269,6 +285,14 @@ async function uploadQuestionImage(event: any) {
 async function save() {
   if (!form.stem.trim()) {
     ElMessage.warning('请填写题干')
+    return
+  }
+  if (!form.chapterTagId) {
+    ElMessage.warning('请选择章节')
+    return
+  }
+  if (!form.questionNo || form.questionNo <= 0) {
+    ElMessage.warning('请填写题号')
     return
   }
   saving.value = true
@@ -477,6 +501,74 @@ async function removeSolution(row: any) {
   }
 }
 
+async function openAliases(row: any) {
+  aliasQuestion.value = row
+  aliasEditingId.value = null
+  aliasForm.aliasText = ''
+  aliasVisible.value = true
+  await loadAliases()
+}
+
+async function loadAliases() {
+  if (!aliasQuestion.value) return
+  aliasLoading.value = true
+  try {
+    aliasList.value = (await api.get(`/api/v1/admin/questions/${aliasQuestion.value.id}/aliases`)) || []
+  } catch (e: any) {
+    ElMessage.error(e.message || '加载别名失败')
+  } finally {
+    aliasLoading.value = false
+  }
+}
+
+async function submitAlias() {
+  if (!aliasQuestion.value) return
+  const text = aliasForm.aliasText.trim()
+  if (!text) {
+    ElMessage.warning('请输入别名')
+    return
+  }
+  aliasSaving.value = true
+  try {
+    if (aliasEditingId.value) {
+      await api.put(`/api/v1/admin/aliases/${aliasEditingId.value}`, { aliasText: text })
+      aliasEditingId.value = null
+    } else {
+      await api.post(`/api/v1/admin/questions/${aliasQuestion.value.id}/aliases`, { aliasText: text })
+    }
+    aliasForm.aliasText = ''
+    ElMessage.success('别名已保存')
+    await loadAliases()
+  } catch (e: any) {
+    ElMessage.error(e.message || '保存别名失败')
+  } finally {
+    aliasSaving.value = false
+  }
+}
+
+function startEditAlias(row: any) {
+  if (!row.editable) return
+  aliasEditingId.value = row.id
+  aliasForm.aliasText = row.aliasText || ''
+}
+
+function cancelEditAlias() {
+  aliasEditingId.value = null
+  aliasForm.aliasText = ''
+}
+
+async function removeAlias(row: any) {
+  try {
+    await ElMessageBox.confirm(`确认删除别名「${row.aliasText}」？`, '提示', { type: 'warning' })
+    await api.delete(`/api/v1/admin/aliases/${row.id}`)
+    ElMessage.success('已删除')
+    if (aliasEditingId.value === row.id) cancelEditAlias()
+    await loadAliases()
+  } catch {
+    // 取消或失败
+  }
+}
+
 onMounted(() => {
   load()
   loadMeta()
@@ -515,6 +607,7 @@ onMounted(() => {
 
     <el-table v-loading="loading" :data="list" border>
       <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="questionNo" label="题号" width="70" />
       <el-table-column label="题干" min-width="240">
         <template #default="{ row }">
           <div class="stem-preview"><LatexText :text="row.stem" /></div>
@@ -552,10 +645,11 @@ onMounted(() => {
       <el-table-column label="审核" width="90">
         <template #default="{ row }">{{ textOf(REVIEW_TEXT, row.reviewStatus) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="260" fixed="right">
+      <el-table-column label="操作" width="320" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="warning" @click="openSolutions(row)">题解</el-button>
+          <el-button link type="primary" @click="openAliases(row)">别名</el-button>
           <el-button v-if="row.status !== 'published'" link type="success" @click="changeStatus(row, 'published')">发布</el-button>
           <el-button v-else link type="warning" @click="changeStatus(row, 'disabled')">下架</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
@@ -663,6 +757,9 @@ onMounted(() => {
             <el-option v-for="tag in chapterTags" :key="tag.id" :label="tag.label" :value="tag.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="题号">
+          <el-input-number v-model="form.questionNo" :min="1" :precision="0" controls-position="right" style="width: 100%" />
+        </el-form-item>
         <el-form-item label="数学符号">
           <el-select v-model="form.symbolTagIds" multiple filterable placeholder="可多选" style="width: 100%">
             <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id" />
@@ -766,6 +863,41 @@ onMounted(() => {
         </el-form-item>
       </el-form>
     </el-dialog>
+
+    <el-dialog v-model="aliasVisible" :title="`题目别名 #${aliasQuestion?.id || ''}`" width="640px">
+      <div class="toolbar">
+        <el-input
+          v-model="aliasForm.aliasText"
+          placeholder="输入手动别名"
+          clearable
+          style="width: 320px"
+          @keyup.enter="submitAlias"
+        />
+        <el-button type="primary" :loading="aliasSaving" @click="submitAlias">
+          {{ aliasEditingId ? '保存' : '新增' }}
+        </el-button>
+        <el-button v-if="aliasEditingId" @click="cancelEditAlias">取消编辑</el-button>
+      </div>
+      <el-table v-loading="aliasLoading" :data="aliasList" border max-height="400">
+        <el-table-column label="别名" min-width="240">
+          <template #default="{ row }">
+            <div class="alias-text">{{ row.aliasText }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="来源" width="120">
+          <template #default="{ row }">{{ textOf(ALIAS_SOURCE_TEXT, row.source) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="140">
+          <template #default="{ row }">
+            <template v-if="row.editable">
+              <el-button link type="primary" @click="startEditAlias(row)">编辑</el-button>
+              <el-button link type="danger" @click="removeAlias(row)">删除</el-button>
+            </template>
+            <span v-else class="alias-system">系统生成</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -803,5 +935,14 @@ onMounted(() => {
   max-height: 56px;
   overflow: hidden;
   line-height: 1.6;
+}
+.alias-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.6;
+}
+.alias-system {
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
 }
 </style>

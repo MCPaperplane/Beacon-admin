@@ -179,6 +179,43 @@ function textareaOf(target: any): HTMLTextAreaElement | undefined {
   return target?.textarea || undefined
 }
 
+// “优化”时允许保留的标点：用户指定的常用中英文标点与公式符号
+const ALLOWED_PUNCTUATION = new Set(`\\|~!@#$%^&*()_+-=[]{};':",./<>?，。/《》？：“”；‘「」【】、｜！～`)
+// 英文字母、数字、空白、中文、希腊字母、数学运算符、上下标、几何图形及角度/分秒符号
+const ALLOWED_CHAR =
+  /[A-Za-z0-9\s]|\p{Script=Han}|\p{Script=Greek}|\p{Sm}|[\u00B0-\u00BE\u2032-\u2037\u2070-\u209F\u2100-\u214F\u2190-\u21FF\u25A0-\u25FF]/u
+
+function isAllowedChar(ch: string): boolean {
+  return ALLOWED_CHAR.test(ch) || ALLOWED_PUNCTUATION.has(ch)
+}
+
+/** 回车、制表符、全角空格等统一为单个空格，并删除英文/数字之间以外的空格 */
+function normalizeSpaces(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/ +/g, (match: string, offset: number, source: string) => {
+      const prev = source[offset - 1] ?? ''
+      const next = source[offset + match.length] ?? ''
+      // 仅保留英文或数字之间的空格（如 \angle ABC），其余空格视为无效
+      return /[A-Za-z0-9]/.test(prev) && /[A-Za-z0-9]/.test(next) ? ' ' : ''
+    })
+    .trim()
+}
+
+/** 清理题干：删除英文字母、中文、数字、数学公式符号及常用标点以外的字符，并清理回车和无效空格 */
+function optimizeStem() {
+  const chars = Array.from(value.value)
+  const kept = chars.filter(isAllowedChar)
+  const cleaned = normalizeSpaces(kept.join(''))
+  const removed = chars.length - Array.from(cleaned).length
+  if (!removed) {
+    ElMessage.info('题干已符合规范，无需优化')
+    return
+  }
+  value.value = cleaned
+  ElMessage.success(`已清理 ${removed} 个字符`)
+}
+
 async function insertIntoStem(snippet: Snippet) {
   const el = textareaOf(inputRef.value)
   const wrapped = snippet.display ? `\n$$\n${snippet.tex}\n$$\n` : `$${snippet.tex}$`
@@ -236,6 +273,15 @@ async function applyFormula() {
       </el-button>
       <el-button size="small" :type="showPreview ? 'primary' : 'default'" plain @click="showPreview = !showPreview">
         {{ showPreview ? '隐藏预览' : '显示预览' }}
+      </el-button>
+      <el-button
+        size="small"
+        type="warning"
+        plain
+        title="删除英文字母、中文、数字、数学公式符号和常用标点以外的字符，并清理回车和无效空格"
+        @click="optimizeStem"
+      >
+        优化
       </el-button>
     </div>
     <el-input ref="inputRef" v-model="value" type="textarea" :rows="rows" :placeholder="placeholder" />
