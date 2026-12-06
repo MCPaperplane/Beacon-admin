@@ -17,7 +17,8 @@ const query = reactive({
   access: '',
   ownerType: '',
   visibility: '',
-  reviewStatus: ''
+  reviewStatus: '',
+  chapterTagId: undefined as number | undefined
 })
 
 const tagOptions = ref<any[]>([])
@@ -71,7 +72,7 @@ const editingId = ref<number | null>(null)
 const uploading = ref(false)
 const uploadingVideo = ref(false)
 const form = reactive<any>({
-  type: '单选题',
+  type: '计算题',
   stem: '',
   options: [],
   images: [],
@@ -163,7 +164,10 @@ function pickFile(event: any): File | null {
 async function load() {
   loading.value = true
   try {
-    const data = await api.get('/api/v1/admin/questions', query)
+    const data = await api.get('/api/v1/admin/questions', {
+      ...query,
+      chapterTagId: query.chapterTagId || undefined
+    })
     list.value = data.list || []
     total.value = data.total || 0
   } catch (e: any) {
@@ -189,7 +193,7 @@ async function loadMeta() {
 function resetForm() {
   editingId.value = null
   Object.assign(form, {
-    type: '单选题',
+    type: '计算题',
     stem: '',
     options: [],
     images: [],
@@ -210,9 +214,23 @@ function resetForm() {
   })
 }
 
-function openCreate() {
+async function openCreate() {
   resetForm()
   dialogVisible.value = true
+  const chapterTagId = query.chapterTagId
+  if (!chapterTagId) return
+  form.chapterTagId = chapterTagId
+  await fillNextQuestionNo(chapterTagId)
+}
+
+/** 新增时按筛选章节预填题号：取该章节最大题号 +1。 */
+async function fillNextQuestionNo(chapterTagId: number) {
+  try {
+    const data = await api.get('/api/v1/admin/questions/next-no', { chapterTagId })
+    form.questionNo = data.questionNo || 1
+  } catch {
+    // 预填失败不阻塞新增，用户可手动填写题号
+  }
 }
 
 async function openEdit(row: any) {
@@ -579,6 +597,9 @@ onMounted(() => {
   <el-card>
     <div class="toolbar">
       <el-input v-model="query.keyword" placeholder="题干关键词" clearable style="width: 200px" />
+      <el-select v-model="query.chapterTagId" placeholder="章节" clearable filterable style="width: 220px">
+        <el-option v-for="tag in chapterTags" :key="tag.id" :label="tag.label" :value="tag.id" />
+      </el-select>
       <el-select v-model="query.status" placeholder="状态" clearable style="width: 130px">
         <el-option label="草稿" value="draft" />
         <el-option label="已发布" value="published" />
@@ -676,7 +697,7 @@ onMounted(() => {
             <el-option label="多选题" value="多选题" />
             <el-option label="判断题" value="判断题" />
             <el-option label="计算题" value="计算题" />
-            <el-option label="简答题" value="简答题" />
+            <el-option label="证明题" value="证明题" />
           </el-select>
         </el-form-item>
         <el-form-item label="题干">
@@ -697,7 +718,9 @@ onMounted(() => {
           <div class="options">
             <div v-for="(opt, idx) in form.options" :key="idx" class="option-row">
               <el-input v-model="opt.key" style="width: 70px" placeholder="键" />
-              <el-input v-model="opt.text" placeholder="选项内容" />
+              <div class="option-editor">
+                <LatexEditor v-model="opt.text" :rows="2" compact placeholder="选项内容，支持 LaTeX：行内公式用 $...$" />
+              </div>
               <el-button link type="danger" @click="removeOption(idx)">删除</el-button>
             </div>
             <el-button link type="primary" @click="addOption">+ 添加选项</el-button>
@@ -927,6 +950,13 @@ onMounted(() => {
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
+}
+.option-row {
+  align-items: flex-start;
+}
+.option-editor {
+  flex: 1;
+  min-width: 0;
 }
 .solution-tag {
   margin-right: 4px;

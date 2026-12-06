@@ -17,10 +17,13 @@ const props = withDefaults(
     modelValue: string
     rows?: number
     placeholder?: string
+    /** compact 模式隐藏预览开关、提示与优化按钮，保留公式工具栏和实时预览。 */
+    compact?: boolean
   }>(),
   {
     rows: 4,
-    placeholder: '支持 LaTeX：行内公式写作 $...$，独立公式写作 $$...$$'
+    placeholder: '支持 LaTeX：行内公式写作 $...$，独立公式写作 $$...$$',
+    compact: false
   }
 )
 
@@ -271,10 +274,11 @@ async function applyFormula() {
       <el-button v-for="item in QUICK_SNIPPETS" :key="item.label" size="small" @click="insertIntoStem(item)">
         {{ item.label }}
       </el-button>
-      <el-button size="small" :type="showPreview ? 'primary' : 'default'" plain @click="showPreview = !showPreview">
+      <el-button v-if="!props.compact" size="small" :type="showPreview ? 'primary' : 'default'" plain @click="showPreview = !showPreview">
         {{ showPreview ? '隐藏预览' : '显示预览' }}
       </el-button>
       <el-button
+        v-if="!props.compact"
         size="small"
         type="warning"
         plain
@@ -286,7 +290,7 @@ async function applyFormula() {
     </div>
     <el-input ref="inputRef" v-model="value" type="textarea" :rows="rows" :placeholder="placeholder" />
     <div v-if="showPreview" class="le-preview" v-html="contentPreview" />
-    <div class="le-hint">行内公式用 $...$，独立公式用 $$...$$，也可以点击工具栏快速插入常用公式。</div>
+    <div v-if="!props.compact" class="le-hint">行内公式用 $...$，独立公式用 $$...$$，也可以点击工具栏快速插入常用公式。</div>
 
     <el-dialog v-model="formulaVisible" title="LaTeX 公式编辑器" width="600px" append-to-body>
       <div class="le-palette-title">常用符号</div>
@@ -318,7 +322,7 @@ async function applyFormula() {
       <el-checkbox v-model="formulaDisplay" class="le-block">独立公式（$$...$$）</el-checkbox>
       <template #footer>
         <el-button @click="formulaVisible = false">取消</el-button>
-        <el-button type="primary" @click="applyFormula">插入到题干</el-button>
+        <el-button type="primary" @click="applyFormula">{{ props.compact ? '插入' : '插入到题干' }}</el-button>
       </template>
     </el-dialog>
   </div>
