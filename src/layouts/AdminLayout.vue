@@ -30,6 +30,9 @@ function logout() {
           <el-menu-item index="/membership/plans">会员配置</el-menu-item>
           <el-menu-item index="/membership/orders">会员订单</el-menu-item>
           <el-menu-item index="/membership/records">会员明细</el-menu-item>
+          <el-menu-item index="/membership/referral">邀请返佣</el-menu-item>
+          <el-menu-item index="/membership/redeem-codes">会员兑换码</el-menu-item>
+          <el-menu-item index="/membership/promotion">推广送会员</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/refunds">售后工单</el-menu-item>
       </el-menu>

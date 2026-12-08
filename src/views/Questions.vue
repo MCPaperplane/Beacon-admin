@@ -21,50 +21,39 @@ const query = reactive({
   chapterTagId: undefined as number | undefined
 })
 
-const tagOptions = ref<any[]>([])
-const tagGroups = ref<any[]>([])
+const examSubjects = ref<any[]>([])
+const subjectList = ref<any[]>([])
+const chapters = ref<any[]>([])
+const knowledgePoints = ref<any[]>([])
+const symbols = ref<any[]>([])
 
-/** 标签按标签组分组展示；组合名带上父标签路径，避免不同科目下同名子组难以区分。 */
-const tagByID = computed(() => {
-  const map = new Map<number, any>()
-  for (const tag of tagOptions.value) map.set(tag.id, tag)
-  return map
+const subjectName = computed(() => new Map(subjectList.value.map((item) => [item.id, item.name])))
+const chapterName = computed(() => new Map(chapters.value.map((item) => [item.id, item.name])))
+
+const examTags = computed(() => examSubjects.value.map((item) => ({ id: item.id, label: item.name })))
+const chapterTags = computed(() =>
+  chapters.value.map((item) => ({
+    id: item.id,
+    label: `${subjectName.value.get(item.subjectId) || ''} / ${item.name}`
+  }))
+)
+const knowledgeTags = computed(() =>
+  knowledgePoints.value.map((item) => ({
+    id: item.id,
+    label: `${chapterName.value.get(item.chapterId) || ''} / ${item.name}`
+  }))
+)
+/** 基础符号与其变体都可被题目引用，变体标签带上级符号名。 */
+const symbolTags = computed(() => {
+  const options: Array<{ id: number; label: string }> = []
+  for (const base of symbols.value) {
+    options.push({ id: base.id, label: base.name })
+    for (const variant of base.children || []) {
+      options.push({ id: variant.id, label: `${base.name} / ${variant.name}` })
+    }
+  }
+  return options
 })
-const groupByID = computed(() => {
-  const map = new Map<number, any>()
-  for (const group of tagGroups.value) map.set(group.id, group)
-  return map
-})
-
-function groupPath(group: any): string {
-  if (!group?.parentTagId) return group?.name || ''
-  const parentTag = tagByID.value.get(group.parentTagId)
-  const parentGroup = parentTag ? groupByID.value.get(parentTag.groupId) : undefined
-  return `${parentGroup ? groupPath(parentGroup) + ' / ' : ''}${parentTag?.name || ''} / ${group.name}`
-}
-
-/** 按标签组 code 取选项；标签组名带父级路径，便于跨科目区分同名标签。 */
-function optionsOfGroup(code: string): Array<{ id: number; label: string }> {
-  return tagOptions.value
-    .filter((tag) => groupByID.value.get(tag.groupId)?.code === code)
-    .map((tag) => ({
-      id: tag.id,
-      label: `${groupPath(groupByID.value.get(tag.groupId))} / ${tag.name}`
-    }))
-}
-
-const examTags = computed(() => optionsOfGroup('exam'))
-const chapterTags = computed(() => optionsOfGroup('chapter'))
-const symbolTags = computed(() => optionsOfGroup('symbol'))
-const knowledgeTags = computed(() => optionsOfGroup('knowledge'))
-
-function tagIDsOfGroup(code: string): Set<number> {
-  return new Set(
-    tagOptions.value
-      .filter((tag) => groupByID.value.get(tag.groupId)?.code === code)
-      .map((tag) => tag.id)
-  )
-}
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -81,6 +70,7 @@ const form = reactive<any>({
   year: 0,
   access: 'free',
   trialSeconds: 0,
+  priceFen: 0,
   visibility: 'public',
   reviewStatus: 'approved',
   status: 'draft',
@@ -88,8 +78,8 @@ const form = reactive<any>({
   examTagId: 0,
   chapterTagId: 0,
   questionNo: 0,
-  symbolTagIds: [],
-  knowledgeTagIds: []
+  symbolIds: [],
+  knowledgePointIds: []
 })
 
 const solutionVisible = ref(false)
@@ -179,12 +169,18 @@ async function load() {
 
 async function loadMeta() {
   try {
-    const [tags, groups] = await Promise.all([
-      api.get('/api/v1/admin/tags'),
-      api.get('/api/v1/admin/tag-groups')
+    const [exam, subject, chapter, point, symbol] = await Promise.all([
+      api.get('/api/v1/admin/exam-subjects'),
+      api.get('/api/v1/admin/subjects'),
+      api.get('/api/v1/admin/chapters'),
+      api.get('/api/v1/admin/knowledge-points'),
+      api.get('/api/v1/admin/symbols')
     ])
-    tagOptions.value = tags || []
-    tagGroups.value = groups || []
+    examSubjects.value = exam || []
+    subjectList.value = subject || []
+    chapters.value = chapter || []
+    knowledgePoints.value = point || []
+    symbols.value = symbol || []
   } catch {
     // 元数据失败不阻塞主流程
   }
@@ -202,6 +198,7 @@ function resetForm() {
     year: 0,
     access: 'free',
     trialSeconds: 0,
+    priceFen: 0,
     visibility: 'public',
     reviewStatus: 'approved',
     status: 'draft',
@@ -209,8 +206,8 @@ function resetForm() {
     examTagId: 0,
     chapterTagId: 0,
     questionNo: 0,
-    symbolTagIds: [],
-    knowledgeTagIds: []
+    symbolIds: [],
+    knowledgePointIds: []
   })
 }
 
@@ -248,6 +245,7 @@ async function openEdit(row: any) {
       year: detail.year || 0,
       access: detail.access || 'free',
       trialSeconds: detail.trialSeconds || 0,
+      priceFen: detail.priceFen || 0,
       visibility: detail.visibility || 'public',
       reviewStatus: detail.reviewStatus || 'approved',
       status: detail.status || 'draft',
@@ -255,8 +253,8 @@ async function openEdit(row: any) {
       examTagId: detail.examTagId || 0,
       chapterTagId: detail.chapterTagId || 0,
       questionNo: detail.questionNo || 0,
-      symbolTagIds: (detail.tagIds || []).filter((id: number) => tagIDsOfGroup('symbol').has(id)),
-      knowledgeTagIds: (detail.tagIds || []).filter((id: number) => tagIDsOfGroup('knowledge').has(id))
+      symbolIds: detail.symbolIds || [],
+      knowledgePointIds: detail.knowledgePointIds || []
     })
     dialogVisible.value = true
   } catch (e: any) {
@@ -276,6 +274,7 @@ function removeOption(index: number) {
 function onAccessChange(value: string) {
   if (value === 'free') {
     form.trialSeconds = 0
+    form.priceFen = 0
   }
 }
 
@@ -315,10 +314,8 @@ async function save() {
   }
   saving.value = true
   try {
-    const payload = {
-      ...form,
-      tagIds: [...form.symbolTagIds, ...form.knowledgeTagIds]
-    }
+    const payload = { ...form }
+    delete payload.tagIds
     if (editingId.value) {
       await api.put(`/api/v1/admin/questions/${editingId.value}`, payload)
     } else {
@@ -750,6 +747,17 @@ onMounted(() => {
           />
           <span class="form-hint">秒，0 表示不可试看，仅会员题可设置</span>
         </el-form-item>
+        <el-form-item label="单题价格">
+          <el-input-number
+            v-model="form.priceFen"
+            :min="0"
+            :max="1000000"
+            :step="100"
+            :disabled="form.access === 'free'"
+            style="width: 150px"
+          />
+          <span class="form-hint">分；0 表示默认 100 分（1 元），仅会员题可设置</span>
+        </el-form-item>
         <el-form-item label="可见性">
           <el-select v-model="form.visibility" style="width: 150px">
             <el-option label="公开" value="public" />
@@ -784,12 +792,14 @@ onMounted(() => {
           <el-input-number v-model="form.questionNo" :min="1" :precision="0" controls-position="right" style="width: 100%" />
         </el-form-item>
         <el-form-item label="数学符号">
-          <el-select v-model="form.symbolTagIds" multiple filterable placeholder="可多选" style="width: 100%">
-            <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id" />
+          <el-select v-model="form.symbolIds" multiple filterable placeholder="可多选" style="width: 100%">
+            <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id">
+              <LatexText :text="tag.label" />
+            </el-option>
           </el-select>
         </el-form-item>
         <el-form-item label="知识点">
-          <el-select v-model="form.knowledgeTagIds" multiple filterable placeholder="可多选" style="width: 100%">
+          <el-select v-model="form.knowledgePointIds" multiple filterable placeholder="可多选" style="width: 100%">
             <el-option v-for="tag in knowledgeTags" :key="tag.id" :label="tag.label" :value="tag.id" />
           </el-select>
         </el-form-item>

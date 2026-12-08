@@ -17,6 +17,9 @@ const router = createRouter({
         { path: 'membership/plans', name: 'plans', component: () => import('./views/MembershipPlans.vue'), meta: { title: '会员配置' } },
         { path: 'membership/orders', name: 'membership-orders', component: () => import('./views/MembershipOrders.vue'), meta: { title: '会员订单' } },
         { path: 'membership/records', name: 'membership-records', component: () => import('./views/MembershipRecords.vue'), meta: { title: '会员明细' } },
+        { path: 'membership/referral', name: 'referral', component: () => import('./views/Referral.vue'), meta: { title: '邀请返佣' } },
+        { path: 'membership/redeem-codes', name: 'redeem-codes', component: () => import('./views/RedeemCodes.vue'), meta: { title: '会员兑换码' } },
+        { path: 'membership/promotion', name: 'promotion', component: () => import('./views/Promotion.vue'), meta: { title: '推广送会员' } },
         { path: 'refunds', name: 'refunds', component: () => import('./views/Refunds.vue'), meta: { title: '售后工单' } }
       ]
     }
