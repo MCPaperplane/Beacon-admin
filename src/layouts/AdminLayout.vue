@@ -25,6 +25,7 @@ function logout() {
         <el-menu-item index="/users">用户管理</el-menu-item>
         <el-menu-item index="/questions">题库管理</el-menu-item>
         <el-menu-item index="/user-solutions">用户题解审核</el-menu-item>
+        <el-menu-item index="/feedbacks">意见反馈</el-menu-item>
         <el-menu-item index="/tags">标签配置</el-menu-item>
         <el-sub-menu index="membership">
           <template #title>会员管理</template>
