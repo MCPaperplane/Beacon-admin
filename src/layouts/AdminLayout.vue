@@ -24,6 +24,7 @@ function logout() {
         <el-menu-item index="/dashboard">数据看板</el-menu-item>
         <el-menu-item index="/users">用户管理</el-menu-item>
         <el-menu-item index="/questions">题库管理</el-menu-item>
+        <el-menu-item index="/user-solutions">用户题解审核</el-menu-item>
         <el-menu-item index="/tags">标签配置</el-menu-item>
         <el-sub-menu index="membership">
           <template #title>会员管理</template>
@@ -43,6 +44,7 @@ function logout() {
         <span class="title">{{ route.meta.title || '' }}</span>
         <div class="right">
           <span class="name">{{ profile.displayName || profile.username || '管理员' }}</span>
+          <el-button link type="primary" @click="router.push('/password')">修改密码</el-button>
           <el-button link type="primary" @click="logout">退出登录</el-button>
         </div>
       </el-header>

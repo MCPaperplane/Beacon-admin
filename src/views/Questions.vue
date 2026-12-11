@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { uploadMedia, uploadVideo } from '../media'
@@ -7,6 +8,7 @@ import LatexEditor from '../components/LatexEditor.vue'
 import LatexText from '../components/LatexText.vue'
 
 const loading = ref(false)
+const router = useRouter()
 const list = ref<any[]>([])
 const total = ref(0)
 const query = reactive({
@@ -358,6 +360,11 @@ async function openSolutions(row: any) {
   await loadSolutions()
 }
 
+/** 跳转到用户题解审核页，按当前题筛选已通过的用户题解。 */
+function openUserSolutions(row: any) {
+  router.push({ path: '/user-solutions', query: { questionId: String(row.id), reviewStatus: 'approved' } })
+}
+
 async function loadSolutions() {
   if (!activeQuestion.value) return
   solutionLoading.value = true
@@ -663,10 +670,11 @@ onMounted(() => {
       <el-table-column label="审核" width="90">
         <template #default="{ row }">{{ textOf(REVIEW_TEXT, row.reviewStatus) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="320" fixed="right">
+      <el-table-column label="操作" width="390" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="warning" @click="openSolutions(row)">题解</el-button>
+          <el-button link type="success" @click="openUserSolutions(row)">用户题解</el-button>
           <el-button link type="primary" @click="openAliases(row)">别名</el-button>
           <el-button v-if="row.status !== 'published'" link type="success" @click="changeStatus(row, 'published')">发布</el-button>
           <el-button v-else link type="warning" @click="changeStatus(row, 'disabled')">下架</el-button>

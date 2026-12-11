@@ -11,8 +11,10 @@ const router = createRouter({
       redirect: '/dashboard',
       children: [
         { path: 'dashboard', name: 'dashboard', component: () => import('./views/Dashboard.vue'), meta: { title: '数据看板' } },
+        { path: 'password', name: 'password', component: () => import('./views/Password.vue'), meta: { title: '修改密码' } },
         { path: 'users', name: 'users', component: () => import('./views/Users.vue'), meta: { title: '用户管理' } },
         { path: 'questions', name: 'questions', component: () => import('./views/Questions.vue'), meta: { title: '题库管理' } },
+        { path: 'user-solutions', name: 'user-solutions', component: () => import('./views/UserSolutions.vue'), meta: { title: '用户题解审核' } },
         { path: 'tags', name: 'tags', component: () => import('./views/Tags.vue'), meta: { title: '标签配置' } },
         { path: 'membership/plans', name: 'plans', component: () => import('./views/MembershipPlans.vue'), meta: { title: '会员配置' } },
         { path: 'membership/orders', name: 'membership-orders', component: () => import('./views/MembershipOrders.vue'), meta: { title: '会员订单' } },
