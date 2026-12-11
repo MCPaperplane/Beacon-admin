@@ -24,8 +24,12 @@ function logout() {
         <el-menu-item index="/dashboard">数据看板</el-menu-item>
         <el-menu-item index="/users">用户管理</el-menu-item>
         <el-menu-item index="/questions">题库管理</el-menu-item>
-        <el-menu-item index="/user-solutions">用户题解审核</el-menu-item>
-        <el-menu-item index="/feedbacks">意见反馈</el-menu-item>
+        <el-sub-menu index="review">
+          <template #title>审核</template>
+          <el-menu-item index="/user-questions">用户题目</el-menu-item>
+          <el-menu-item index="/user-solutions">用户题解</el-menu-item>
+          <el-menu-item index="/feedbacks">用户反馈</el-menu-item>
+        </el-sub-menu>
         <el-menu-item index="/tags">标签配置</el-menu-item>
         <el-sub-menu index="membership">
           <template #title>会员管理</template>

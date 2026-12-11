@@ -38,7 +38,7 @@ onMounted(load)
 <template>
   <div>
     <div class="toolbar">
-      <span class="page-title">意见反馈</span>
+      <span class="page-title">用户反馈</span>
       <el-button @click="load">刷新</el-button>
     </div>
 
