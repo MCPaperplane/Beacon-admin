@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { uploadMedia, uploadVideo } from '../media'
 import LatexEditor from '../components/LatexEditor.vue'
 import LatexText from '../components/LatexText.vue'
+import { flattenMathSymbols, loadMathSymbols, matchMathSymbolIds } from '../utils/mathSymbols'
 
 const loading = ref(false)
 const router = useRouter()
@@ -57,6 +58,10 @@ const symbolTags = computed(() => {
   return options
 })
 
+/** 自动匹配过程中用户手动取消的符号，避免再次被加回。 */
+const manualRemovedSymbolIds = ref<Set<number>>(new Set())
+let autoMatchTimer: ReturnType<typeof setTimeout> | undefined
+
 const dialogVisible = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
@@ -83,6 +88,54 @@ const form = reactive<any>({
   symbolIds: [],
   knowledgePointIds: []
 })
+
+/** 扫描题干与选项中的 LaTeX 公式，自动勾选已录入的数学符号。 */
+function autoMatchSymbols() {
+  const content = [form.stem, ...(form.options || []).map((option: any) => option.text || '')].join('\n')
+  const matched = matchMathSymbolIds(content, flattenMathSymbols(symbols.value))
+  const current = new Set<number>(form.symbolIds || [])
+  for (const id of matched) {
+    if (!manualRemovedSymbolIds.value.has(id)) {
+      current.add(id)
+    }
+  }
+  form.symbolIds = Array.from(current)
+}
+
+function scheduleAutoMatchSymbols() {
+  if (!dialogVisible.value) return
+  if (autoMatchTimer) clearTimeout(autoMatchTimer)
+  autoMatchTimer = setTimeout(autoMatchSymbols, 400)
+}
+
+/** 每次新建/编辑前确认数学符号缓存是最新的（标签页新增后会失效）。 */
+async function refreshSymbols() {
+  try {
+    symbols.value = await loadMathSymbols()
+  } catch (error) {
+    console.warn('[questions] load math symbols failed', error)
+  }
+}
+
+watch(
+  () => [form.stem, ...(form.options || []).map((option: any) => option.text || '')],
+  () => scheduleAutoMatchSymbols(),
+  { deep: true }
+)
+
+// 用户手动取消的符号记录下来，后续自动匹配不再加回。
+watch(
+  () => form.symbolIds,
+  (next: number[], prev: number[]) => {
+    const nextSet = new Set(next || [])
+    for (const id of prev || []) {
+      if (!nextSet.has(id)) {
+        manualRemovedSymbolIds.value.add(id)
+      }
+    }
+  },
+  { deep: true }
+)
 
 const solutionVisible = ref(false)
 const solutionLoading = ref(false)
@@ -140,6 +193,17 @@ function solutionLabels(types: string[] | undefined): string[] {
   return labels
 }
 
+/**
+ * 高结构公式（矩阵、行列式、分段函数、大括号、分式、根号、大型运算符）渲染后高度会超过两行，
+ * 列表里对这类题干不做行数截断，避免字形被裁掉。
+ */
+const TALL_LATEX_PATTERN =
+  /\\begin\{|\\left|\\right|\\frac|\\dfrac|\\tfrac|\\cfrac|\\binom|\\genfrac|\\sqrt|\\sum|\\prod|\\int|\\lim|\\substack|\\stackrel|\\overset|\\underset|\\overline|\\underline/
+
+function hasTallLatex(stem: string | undefined): boolean {
+  return !!stem && TALL_LATEX_PATTERN.test(stem)
+}
+
 /** 题解在管理端的三种形态：公式（图文）、笔记（图片/PDF）、视频。 */
 const solutionKinds = [
   { value: 'formula', label: '公式' },
@@ -176,7 +240,7 @@ async function loadMeta() {
       api.get('/api/v1/admin/subjects'),
       api.get('/api/v1/admin/chapters'),
       api.get('/api/v1/admin/knowledge-points'),
-      api.get('/api/v1/admin/symbols')
+      loadMathSymbols()
     ])
     examSubjects.value = exam || []
     subjectList.value = subject || []
@@ -190,6 +254,7 @@ async function loadMeta() {
 
 function resetForm() {
   editingId.value = null
+  manualRemovedSymbolIds.value.clear()
   Object.assign(form, {
     type: '计算题',
     stem: '',
@@ -215,6 +280,7 @@ function resetForm() {
 
 async function openCreate() {
   resetForm()
+  await refreshSymbols()
   dialogVisible.value = true
   const chapterTagId = query.chapterTagId
   if (!chapterTagId) return
@@ -234,6 +300,7 @@ async function fillNextQuestionNo(chapterTagId: number) {
 
 async function openEdit(row: any) {
   resetForm()
+  await refreshSymbols()
   try {
     const detail = await api.get(`/api/v1/admin/questions/${row.id}`)
     editingId.value = row.id
@@ -258,6 +325,7 @@ async function openEdit(row: any) {
       symbolIds: detail.symbolIds || [],
       knowledgePointIds: detail.knowledgePointIds || []
     })
+    autoMatchSymbols()
     dialogVisible.value = true
   } catch (e: any) {
     ElMessage.error(e.message || '加载题目详情失败')
@@ -635,7 +703,9 @@ onMounted(() => {
       <el-table-column prop="questionNo" label="题号" width="70" />
       <el-table-column label="题干" min-width="240">
         <template #default="{ row }">
-          <div class="stem-preview"><LatexText :text="row.stem" /></div>
+          <div class="stem-preview" :class="{ 'stem-preview--rich': hasTallLatex(row.stem) }">
+            <LatexText :text="row.stem" />
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="来源" width="100">
@@ -800,11 +870,17 @@ onMounted(() => {
           <el-input-number v-model="form.questionNo" :min="1" :precision="0" controls-position="right" style="width: 100%" />
         </el-form-item>
         <el-form-item label="数学符号">
-          <el-select v-model="form.symbolIds" multiple filterable placeholder="可多选" style="width: 100%">
-            <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id">
-              <LatexText :text="tag.label" />
-            </el-option>
-          </el-select>
+          <div style="width: 100%">
+            <el-select v-model="form.symbolIds" multiple filterable placeholder="可多选" style="width: 100%">
+              <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id">
+                <LatexText :text="tag.label" />
+              </el-option>
+            </el-select>
+            <div class="form-hint">
+              已根据题干和选项中的 LaTeX 公式自动匹配
+              <el-link type="primary" :underline="false" @click="autoMatchSymbols">重新匹配</el-link>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="知识点">
           <el-select v-model="form.knowledgePointIds" multiple filterable placeholder="可多选" style="width: 100%">
@@ -979,10 +1055,28 @@ onMounted(() => {
 .solution-tag {
   margin-right: 4px;
 }
+/* 普通题干保留两行预览，避免长文本把表格行撑得过高 */
 .stem-preview {
-  max-height: 56px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  /* latex-text 是块级子元素，行数截断不一定生效，再用两行高度兜底 */
+  max-height: 3.2em;
   overflow: hidden;
   line-height: 1.6;
+}
+/* 含矩阵、行列式、大括号、分式等高结构公式时完整展示，宽公式在单元格内横向滚动 */
+.stem-preview--rich {
+  display: block;
+  -webkit-line-clamp: unset;
+  max-height: none;
+  overflow: auto;
+  padding-bottom: 2px;
+}
+/* 左对齐保证宽公式超宽时左侧内容不会被居中溢出裁掉 */
+.stem-preview--rich :deep(.katex-display) {
+  text-align: left;
+  margin: 0.2em 0;
 }
 .alias-text {
   white-space: pre-wrap;

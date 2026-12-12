@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import LatexText from '../components/LatexText.vue'
+import { invalidateMathSymbolCache } from '../utils/mathSymbols'
 
 const activeTab = ref<'exam' | 'subject' | 'symbol'>('exam')
 const loading = ref(false)
@@ -172,6 +173,9 @@ async function save() {
     }
     ElMessage.success('保存成功')
     dialogVisible.value = false
+    if (dialogKind.value === 'symbolBase' || dialogKind.value === 'symbolVariant') {
+      invalidateMathSymbolCache()
+    }
     await loadAll()
   } catch (e: any) {
     ElMessage.error(e.message || '保存失败')
@@ -185,6 +189,9 @@ async function remove(kind: DialogKind, row: any) {
     await ElMessageBox.confirm(`确认删除「${row.name}」？`, '提示', { type: 'warning' })
     await api.delete(`${endpointOf(kind)}/${row.id}`)
     ElMessage.success('已删除')
+    if (kind === 'symbolBase' || kind === 'symbolVariant') {
+      invalidateMathSymbolCache()
+    }
     await loadAll()
   } catch (e: any) {
     if (e !== 'cancel' && e !== 'close') {
@@ -277,10 +284,30 @@ onMounted(loadAll)
         </div>
         <el-table :data="symbolRows" row-key="id" :tree-props="{ children: 'children' }" border>
           <el-table-column prop="sort" label="排序" width="80" />
-          <el-table-column label="符号" min-width="220">
+          <el-table-column label="符号" min-width="280">
             <template #default="{ row }">
-              <LatexText :text="row.name" />
-              <span class="cell-code">{{ row.code }}</span>
+              <div class="symbol-cell">
+                <div class="symbol-code">{{ row.code }}</div>
+                <div class="symbol-tag-row">
+                  <template v-if="row.kind === 'symbolBase'">
+                    <el-tag class="symbol-tag symbol-tag--base" size="small" type="success">
+                      <LatexText :text="row.name" />
+                    </el-tag>
+                    <el-tag
+                      v-for="variant in row.children || []"
+                      :key="variant.id"
+                      class="symbol-tag symbol-tag--variant"
+                      size="small"
+                      type="warning"
+                    >
+                      <LatexText :text="variant.name" />
+                    </el-tag>
+                  </template>
+                  <el-tag v-else class="symbol-tag symbol-tag--variant" size="small" type="warning">
+                    <LatexText :text="row.name" />
+                  </el-tag>
+                </div>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="类型" width="100">
@@ -366,5 +393,33 @@ onMounted(loadAll)
   margin-left: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.symbol-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.symbol-code {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.symbol-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.symbol-tag {
+  height: auto;
+  padding: 2px 8px;
+  line-height: 1.6;
+}
+
+.symbol-tag :deep(.latex-text) {
+  display: inline-block;
 }
 </style>
