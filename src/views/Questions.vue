@@ -335,6 +335,9 @@ async function openCreate() {
   resetForm()
   await refreshSymbols()
   dialogVisible.value = true
+  // 新增题目默认选中考试科目「数学一」，未配置时保持为空
+  const defaultExam = examSubjects.value.find((item) => String(item.name || '').includes('数学一'))
+  if (defaultExam) form.examTagId = defaultExam.id
   const chapterTagId = query.chapterTagId
   if (!chapterTagId) return
   form.chapterTagId = chapterTagId
@@ -393,6 +396,80 @@ function addOption() {
 function removeOption(index: number) {
   form.options.splice(index, 1)
 }
+
+/** 选择题类型，选中后默认生成 A~D 四个选项。 */
+const CHOICE_TYPES = ['单选题', '多选题', '选择题']
+
+function fillDefaultOptions() {
+  if (editingId.value || !CHOICE_TYPES.includes(form.type) || form.options.length) return
+  form.options = ['A', 'B', 'C', 'D'].map((key) => ({ key, text: '' }))
+}
+
+/** 题干中的选项标记：行首或空白后的 A./B./C./D.（含全角点与顿号）。 */
+const OPTION_LABEL_PATTERN = /(?:^|[\s])([ABCD])[.．、]/g
+
+interface StemOption {
+  key: string
+  text: string
+}
+
+/** 同时出现 A~D 标记时，取每个字母最后一次匹配，把末尾这段整块解析成选项。 */
+function extractOptionsFromStem(stem: string): { stem: string; options: StemOption[] } | null {
+  const marks: Array<{ key: string; start: number; end: number }> = []
+  for (const match of stem.matchAll(OPTION_LABEL_PATTERN)) {
+    const offset = match.index || 0
+    // match[0] 可能带前导空白，标签实际起始位置按末尾「字母 + 标点」两位推算
+    marks.push({ key: match[1], start: offset + match[0].length - 2, end: offset + match[0].length })
+  }
+  const last: Record<string, { start: number; end: number }> = {}
+  for (const mark of marks) {
+    last[mark.key] = mark
+  }
+  const order = ['A', 'B', 'C', 'D']
+  if (order.some((key) => !last[key])) return null
+  // 四个最后匹配必须按 A→B→C→D 顺序出现，否则视为题干中的普通引用
+  for (let i = 1; i < order.length; i += 1) {
+    if (last[order[i - 1]].start >= last[order[i]].start) return null
+  }
+  const options: StemOption[] = []
+  for (let i = 0; i < order.length; i += 1) {
+    const key = order[i]
+    const from = last[key].end
+    const to = i + 1 < order.length ? last[order[i + 1]].start : stem.length
+    const text = stem.slice(from, to).trim()
+    if (!text) return null
+    options.push({ key, text })
+  }
+  return { stem: stem.slice(0, last.A.start).trim(), options }
+}
+
+let extractOptionTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 输入题干时延迟解析，避免每敲一个字就搬运选项。 */
+function scheduleExtractOptions() {
+  if (editingId.value || !dialogVisible.value) return
+  if (extractOptionTimer) clearTimeout(extractOptionTimer)
+  extractOptionTimer = setTimeout(() => {
+    if (editingId.value || !dialogVisible.value) return
+    const parsed = extractOptionsFromStem(form.stem || '')
+    if (!parsed) return
+    form.stem = parsed.stem
+    form.options = parsed.options
+  }, 500)
+}
+
+watch(
+  () => form.type,
+  () => {
+    if (!dialogVisible.value) return
+    fillDefaultOptions()
+  }
+)
+
+watch(
+  () => form.stem,
+  () => scheduleExtractOptions()
+)
 
 function onAccessChange(value: string) {
   if (value === 'free') {
