@@ -158,6 +158,59 @@ const solutionForm = reactive<any>({
 })
 const assetsText = ref('')
 
+/** 保存题目/题解后弹出的未处理报错，由管理员手动勾选本次修复关联的记录。 */
+const reportVisible = ref(false)
+const reportSaving = ref(false)
+const reportList = ref<any[]>([])
+const reportSelected = ref<number[]>([])
+const reportTarget = ref<{ type: 'question' | 'solution'; id: number } | null>(null)
+
+function reportTime(value: number): string {
+  return new Date(value * 1000).toLocaleString()
+}
+
+async function promptPendingReports(questionId: number, targetType: 'question' | 'solution', targetId: number) {
+  try {
+    const resp = await api.get('/api/v1/admin/question-reports', {
+      page: 1,
+      pageSize: 50,
+      status: 'pending',
+      questionId
+    })
+    const rows = resp.list || []
+    if (!rows.length) return
+    reportTarget.value = { type: targetType, id: targetId }
+    reportList.value = rows
+    reportSelected.value = rows.map((row: any) => row.id)
+    reportVisible.value = true
+  } catch (error) {
+    console.warn('[questions] load pending reports failed', error)
+  }
+}
+
+async function confirmResolveReports() {
+  if (!reportTarget.value) return
+  if (!reportSelected.value.length) {
+    ElMessage.warning('请至少选择一条本次修复关联的报错')
+    return
+  }
+  reportSaving.value = true
+  try {
+    await api.post('/api/v1/admin/question-reports/handle', {
+      ids: reportSelected.value,
+      action: 'resolve',
+      targetType: reportTarget.value.type,
+      targetId: reportTarget.value.id
+    })
+    ElMessage.success(`已关联 ${reportSelected.value.length} 条报错`)
+    reportVisible.value = false
+  } catch (e: any) {
+    ElMessage.error(e.message || '关联报错失败')
+  } finally {
+    reportSaving.value = false
+  }
+}
+
 const aliasVisible = ref(false)
 const aliasLoading = ref(false)
 const aliasList = ref<any[]>([])
@@ -383,6 +436,7 @@ async function save() {
     return
   }
   saving.value = true
+  const savedId = editingId.value
   try {
     const payload = { ...form }
     delete payload.tagIds
@@ -394,6 +448,9 @@ async function save() {
     ElMessage.success('保存成功')
     dialogVisible.value = false
     await load()
+    if (savedId) {
+      await promptPendingReports(savedId, 'question', savedId)
+    }
   } catch (e: any) {
     ElMessage.error(e.message || '保存失败')
   } finally {
@@ -552,6 +609,7 @@ async function saveSolution() {
     }
   }
   solutionSaving.value = true
+  const savedSolutionId = editingSolutionId.value
   try {
     if (editingSolutionId.value) {
       await api.put(`/api/v1/admin/solutions/${editingSolutionId.value}`, solutionForm)
@@ -562,6 +620,9 @@ async function saveSolution() {
     solutionFormVisible.value = false
     await loadSolutions()
     await load()
+    if (savedSolutionId) {
+      await promptPendingReports(activeQuestion.value.id, 'solution', savedSolutionId)
+    }
   } catch (e: any) {
     ElMessage.error(e.message || '保存题解失败')
   } finally {
@@ -1015,6 +1076,28 @@ onMounted(() => {
         </el-table-column>
       </el-table>
     </el-dialog>
+
+    <el-dialog v-model="reportVisible" title="本次修复关联的报错" width="640px">
+      <p class="report-tip">
+        该题还有未处理的报错，请勾选本次修复实际解决的记录（可多选，默认全选）；未勾选的记录保持未解决。
+      </p>
+      <el-checkbox-group v-model="reportSelected" class="report-list">
+        <el-checkbox v-for="report in reportList" :key="report.id" :value="report.id" class="report-item">
+          <div class="report-item__main">
+            <span class="report-item__type">
+              {{ report.type === 'mismatch' ? '题目与题解不符' : '题解内容有误' }}
+            </span>
+            <span class="report-item__meta">
+              #{{ report.id }} · 用户#{{ report.userId }} · {{ reportTime(report.createdAt) }}
+            </span>
+          </div>
+        </el-checkbox>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="reportVisible = false">暂不处理</el-button>
+        <el-button type="primary" :loading="reportSaving" @click="confirmResolveReports">标记所选为已解决</el-button>
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -1085,6 +1168,35 @@ onMounted(() => {
 }
 .alias-system {
   color: var(--el-text-color-placeholder);
+  font-size: 12px;
+}
+.report-tip {
+  margin: 0 0 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+.report-item {
+  height: auto;
+  align-items: flex-start;
+}
+.report-item__main {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.5;
+}
+.report-item__type {
+  font-weight: 500;
+}
+.report-item__meta {
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 </style>

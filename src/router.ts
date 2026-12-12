@@ -14,6 +14,7 @@ const router = createRouter({
         { path: 'password', name: 'password', component: () => import('./views/Password.vue'), meta: { title: '修改密码' } },
         { path: 'users', name: 'users', component: () => import('./views/Users.vue'), meta: { title: '用户管理' } },
         { path: 'questions', name: 'questions', component: () => import('./views/Questions.vue'), meta: { title: '题库管理' } },
+        { path: 'question-reports', name: 'question-reports', component: () => import('./views/QuestionReports.vue'), meta: { title: '题目报错' } },
         { path: 'user-questions', name: 'user-questions', component: () => import('./views/UserQuestions.vue'), meta: { title: '用户题目审核' } },
         { path: 'user-solutions', name: 'user-solutions', component: () => import('./views/UserSolutions.vue'), meta: { title: '用户题解审核' } },
         { path: 'feedbacks', name: 'feedbacks', component: () => import('./views/Feedbacks.vue'), meta: { title: '用户反馈' } },
