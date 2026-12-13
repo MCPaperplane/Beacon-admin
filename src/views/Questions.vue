@@ -158,6 +158,16 @@ const solutionForm = reactive<any>({
 })
 const assetsText = ref('')
 
+/** 题解预览：按 C 端展示方式渲染当前题解内容。 */
+const solutionPreviewVisible = ref(false)
+const solutionPreview = ref<any | null>(null)
+const solutionPreviewImages = computed(() =>
+  ((solutionPreview.value?.assets || []) as string[]).filter((url) => !/\.pdf(\?|#|$)/i.test(url))
+)
+const solutionPreviewFiles = computed(() =>
+  ((solutionPreview.value?.assets || []) as string[]).filter((url) => /\.pdf(\?|#|$)/i.test(url))
+)
+
 /** 保存题目/题解后弹出的未处理报错，由管理员手动勾选本次修复关联的记录。 */
 const reportVisible = ref(false)
 const reportSaving = ref(false)
@@ -621,6 +631,11 @@ function openSolutionEdit(row: any) {
   solutionFormVisible.value = true
 }
 
+function openSolutionPreview(row: any) {
+  solutionPreview.value = row
+  solutionPreviewVisible.value = true
+}
+
 async function uploadSolutionAsset(event: any) {
   const file = pickFile(event)
   if (!file) return
@@ -1052,8 +1067,9 @@ onMounted(() => {
             <el-tag :type="row.status === 'published' ? 'success' : row.status === 'draft' ? 'info' : 'danger'">{{ textOf(STATUS_TEXT, row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openSolutionPreview(row)">预览</el-button>
             <el-button link type="primary" @click="openSolutionEdit(row)">编辑</el-button>
             <el-button v-if="row.status !== 'published'" link type="success" @click="changeSolutionStatus(row, 'published')">发布</el-button>
             <el-button v-else link type="warning" @click="changeSolutionStatus(row, 'disabled')">下架</el-button>
@@ -1121,6 +1137,74 @@ onMounted(() => {
           <el-button @click="solutionFormVisible = false">收起</el-button>
         </el-form-item>
       </el-form>
+    </el-dialog>
+
+    <el-dialog v-model="solutionPreviewVisible" :title="`题解预览 · ${solutionPreview?.title || '未命名'}`" width="760px">
+      <div v-if="solutionPreview" class="solution-preview">
+        <div class="solution-preview__meta">
+          <el-tag size="small">{{ textOf(SOLUTION_TYPE_TEXT, solutionPreview.type) }}</el-tag>
+          <el-tag
+            size="small"
+            :type="solutionPreview.status === 'published' ? 'success' : solutionPreview.status === 'draft' ? 'info' : 'danger'"
+          >
+            {{ textOf(STATUS_TEXT, solutionPreview.status) }}
+          </el-tag>
+          <span>排序 {{ solutionPreview.sort }}</span>
+          <span v-if="solutionPreview.type === 'video' && solutionPreview.durationSeconds">
+            时长 {{ solutionPreview.durationSeconds }} 秒
+          </span>
+        </div>
+
+        <template v-if="solutionPreview.type === 'formula'">
+          <div v-if="solutionPreview.answer" class="solution-preview__block">
+            <div class="solution-preview__label">答案</div>
+            <LatexText :text="solutionPreview.answer" />
+          </div>
+          <div class="solution-preview__block">
+            <div class="solution-preview__label">正文</div>
+            <LatexText v-if="solutionPreview.content" :text="solutionPreview.content" />
+            <div v-else class="solution-preview__empty">暂无正文</div>
+          </div>
+        </template>
+
+        <template v-else-if="solutionPreview.type === 'note'">
+          <div v-if="solutionPreviewImages.length" class="solution-preview__images">
+            <el-image
+              v-for="(url, index) in solutionPreviewImages"
+              :key="url + index"
+              class="solution-preview__image"
+              :src="url"
+              :preview-src-list="solutionPreviewImages"
+              :initial-index="index"
+              fit="contain"
+              preview-teleported
+            />
+          </div>
+          <div v-for="url in solutionPreviewFiles" :key="url" class="solution-preview__file">
+            <el-link :href="url" target="_blank" type="primary">打开 PDF 笔记</el-link>
+          </div>
+          <div v-if="!solutionPreviewImages.length && !solutionPreviewFiles.length" class="solution-preview__block">
+            <el-link v-if="solutionPreview.mediaUrl" :href="solutionPreview.mediaUrl" target="_blank" type="primary">
+              打开笔记文件
+            </el-link>
+            <div v-else class="solution-preview__empty">暂无笔记内容</div>
+          </div>
+        </template>
+
+        <template v-else>
+          <video
+            v-if="solutionPreview.mediaUrl"
+            class="solution-preview__video"
+            :src="solutionPreview.mediaUrl"
+            :poster="solutionPreview.coverUrl || undefined"
+            controls
+          />
+          <div v-else class="solution-preview__empty">暂无视频</div>
+          <div v-if="solutionPreview.mediaUrl" class="solution-preview__file">
+            <el-link :href="solutionPreview.mediaUrl" target="_blank" type="primary">在新窗口打开</el-link>
+          </div>
+        </template>
+      </div>
     </el-dialog>
 
     <el-dialog v-model="aliasVisible" :title="`题目别名 #${aliasQuestion?.id || ''}`" width="640px">
@@ -1197,6 +1281,47 @@ onMounted(() => {
   margin-left: 8px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.solution-preview__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+.solution-preview__block {
+  margin-bottom: 16px;
+}
+.solution-preview__label {
+  margin-bottom: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.solution-preview__images {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.solution-preview__image {
+  width: 100%;
+  max-height: 520px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--el-fill-color-light);
+}
+.solution-preview__video {
+  width: 100%;
+  max-height: 480px;
+  border-radius: 6px;
+  background: #000;
+}
+.solution-preview__file {
+  margin-top: 8px;
+}
+.solution-preview__empty {
+  color: var(--el-text-color-placeholder);
+  font-size: 13px;
 }
 .options,
 .assets {
