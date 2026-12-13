@@ -721,6 +721,10 @@ async function removeSolution(row: any) {
   try {
     await ElMessageBox.confirm('确认删除该题解？绑定文件会一并清理。', '提示', { type: 'warning' })
     await api.delete(`/api/v1/admin/solutions/${row.id}`)
+    if (editingSolutionId.value === row.id) {
+      resetSolutionForm()
+      solutionFormVisible.value = false
+    }
     ElMessage.success('已删除')
     await loadSolutions()
     await load()
