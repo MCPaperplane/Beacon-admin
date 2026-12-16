@@ -17,8 +17,8 @@ const reviewVisible = ref(false)
 const reviewing = ref(false)
 const reviewForm = reactive({ id: 0, action: 'approve', remark: '' })
 
-const statusText: Record<number, string> = { 0: '待审核', 1: '已通过', 2: '已驳回' }
-const statusType: Record<number, string> = { 0: 'warning', 1: 'success', 2: 'danger' }
+const statusText: Record<number, string> = { 0: '待审核', 1: '退款中', 2: '已驳回', 3: '已退款', 4: '退款失败' }
+const statusType: Record<number, string> = { 0: 'warning', 1: 'primary', 2: 'danger', 3: 'success', 4: 'danger' }
 
 async function load() {
   loading.value = true
@@ -90,8 +90,10 @@ onMounted(load)
       <el-input v-model.number="query.userId" placeholder="用户ID" clearable style="width: 130px" />
       <el-select v-model="query.status" placeholder="状态" clearable style="width: 130px">
         <el-option label="待审核" value="pending" />
-        <el-option label="已通过" value="approved" />
+        <el-option label="退款中" value="processing" />
         <el-option label="已驳回" value="rejected" />
+        <el-option label="已退款" value="refunded" />
+        <el-option label="退款失败" value="failed" />
       </el-select>
       <el-button type="primary" @click="query.page = 1; load()">查询</el-button>
       <el-button type="success" @click="openCreate">创建售后单</el-button>
@@ -105,14 +107,36 @@ onMounted(load)
       <el-table-column label="金额" width="110">
         <template #default="{ row }">{{ formatMoney(row.amountFen) }}</template>
       </el-table-column>
-      <el-table-column prop="reason" label="原因" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="reason" label="退款理由" min-width="160" show-overflow-tooltip />
+      <el-table-column label="查看比例" width="120">
+        <template #default="{ row }">
+          <span v-if="row.totalCount > 0">{{ row.viewedCount }}/{{ row.totalCount }}（{{ (row.viewRatioBp / 100).toFixed(2) }}%）</span>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="免审核" width="80">
+        <template #default="{ row }">
+          <el-tag v-if="row.autoApproved" type="success">是</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="渠道" width="130">
+        <template #default="{ row }">{{ row.channel || '-' }}</template>
+      </el-table-column>
+      <el-table-column prop="channelRefundId" label="渠道退款单号" min-width="160" show-overflow-tooltip />
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="statusType[row.status] || 'info'">{{ statusText[row.status] || row.status }}</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="失败原因" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.failedReason || '-' }}</template>
+      </el-table-column>
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+      </el-table-column>
+      <el-table-column label="到账时间" width="160">
+        <template #default="{ row }">{{ row.completedAt ? formatTime(row.completedAt) : '-' }}</template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
