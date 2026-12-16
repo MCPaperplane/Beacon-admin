@@ -161,6 +161,8 @@ const assetsText = ref('')
 /** 题解预览：按 C 端展示方式渲染当前题解内容。 */
 const solutionPreviewVisible = ref(false)
 const solutionPreview = ref<any | null>(null)
+/** 多页笔记题解当前展示的图片下标。 */
+const solutionPreviewImageIndex = ref(0)
 const solutionPreviewImages = computed(() =>
   ((solutionPreview.value?.assets || []) as string[]).filter((url) => !/\.pdf(\?|#|$)/i.test(url))
 )
@@ -633,7 +635,17 @@ function openSolutionEdit(row: any) {
 
 function openSolutionPreview(row: any) {
   solutionPreview.value = row
+  solutionPreviewImageIndex.value = 0
   solutionPreviewVisible.value = true
+}
+
+/** 多页笔记题解左右切换，首尾循环。 */
+function switchSolutionPreviewImage(step: number) {
+  const total = solutionPreviewImages.value.length
+  if (total <= 1) {
+    return
+  }
+  solutionPreviewImageIndex.value = (solutionPreviewImageIndex.value + step + total) % total
 }
 
 async function uploadSolutionAsset(event: any) {
@@ -1168,17 +1180,34 @@ onMounted(() => {
         </template>
 
         <template v-else-if="solutionPreview.type === 'note'">
-          <div v-if="solutionPreviewImages.length" class="solution-preview__images">
+          <div v-if="solutionPreviewImages.length" class="solution-preview__viewer">
             <el-image
-              v-for="(url, index) in solutionPreviewImages"
-              :key="url + index"
               class="solution-preview__image"
-              :src="url"
+              :src="solutionPreviewImages[solutionPreviewImageIndex]"
               :preview-src-list="solutionPreviewImages"
-              :initial-index="index"
+              :initial-index="solutionPreviewImageIndex"
               fit="contain"
               preview-teleported
             />
+            <template v-if="solutionPreviewImages.length > 1">
+              <button
+                class="solution-preview__arrow solution-preview__arrow--prev"
+                type="button"
+                @click="switchSolutionPreviewImage(-1)"
+              >
+                ‹
+              </button>
+              <button
+                class="solution-preview__arrow solution-preview__arrow--next"
+                type="button"
+                @click="switchSolutionPreviewImage(1)"
+              >
+                ›
+              </button>
+              <div class="solution-preview__counter">
+                {{ solutionPreviewImageIndex + 1 }} / {{ solutionPreviewImages.length }}
+              </div>
+            </template>
           </div>
           <div v-for="url in solutionPreviewFiles" :key="url" class="solution-preview__file">
             <el-link :href="url" target="_blank" type="primary">打开 PDF 笔记</el-link>
@@ -1298,17 +1327,60 @@ onMounted(() => {
   color: var(--el-text-color-secondary);
   font-size: 13px;
 }
-.solution-preview__images {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.solution-preview {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.solution-preview__viewer {
+  position: relative;
 }
 .solution-preview__image {
+  display: block;
   width: 100%;
   max-height: 520px;
   border-radius: 6px;
   overflow: hidden;
   background: var(--el-fill-color-light);
+}
+.solution-preview__arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.solution-preview__arrow:hover {
+  background: rgba(0, 0, 0, 0.65);
+}
+.solution-preview__arrow--prev {
+  left: 12px;
+}
+.solution-preview__arrow--next {
+  right: 12px;
+}
+.solution-preview__counter {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 12px;
 }
 .solution-preview__video {
   width: 100%;
