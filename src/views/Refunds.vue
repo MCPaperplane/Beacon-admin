@@ -108,10 +108,9 @@ onMounted(load)
         <template #default="{ row }">{{ formatMoney(row.amountFen) }}</template>
       </el-table-column>
       <el-table-column prop="reason" label="退款理由" min-width="160" show-overflow-tooltip />
-      <el-table-column label="查看比例" width="120">
+      <el-table-column label="打开题解" width="110">
         <template #default="{ row }">
-          <span v-if="row.totalCount > 0">{{ row.viewedCount }}/{{ row.totalCount }}（{{ (row.viewRatioBp / 100).toFixed(2) }}%）</span>
-          <span v-else>-</span>
+          <span>{{ row.viewedCount }} 题</span>
         </template>
       </el-table-column>
       <el-table-column label="免审核" width="80">
