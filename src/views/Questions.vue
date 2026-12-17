@@ -46,16 +46,19 @@ const knowledgeTags = computed(() =>
     label: `${chapterName.value.get(item.chapterId) || ''} / ${item.name}`
   }))
 )
-/** 基础符号与其变体都可被题目引用，变体标签带上级符号名。 */
+/** 基础符号与其变体都可被题目引用，变体标签带上级符号名，按符号分类分组展示。 */
 const symbolTags = computed(() => {
-  const options: Array<{ id: number; label: string }> = []
+  const groups = new Map<string, Array<{ id: number; label: string }>>()
   for (const base of symbols.value) {
+    const groupName = base.categoryName || '未分类'
+    if (!groups.has(groupName)) groups.set(groupName, [])
+    const options = groups.get(groupName)!
     options.push({ id: base.id, label: base.name })
     for (const variant of base.children || []) {
       options.push({ id: variant.id, label: `${base.name} / ${variant.name}` })
     }
   }
-  return options
+  return Array.from(groups.entries()).map(([label, options]) => ({ label, options }))
 })
 
 /** 自动匹配过程中用户手动取消的符号，避免再次被加回。 */
@@ -1041,9 +1044,11 @@ onMounted(() => {
         <el-form-item label="数学符号">
           <div style="width: 100%">
             <el-select v-model="form.symbolIds" multiple filterable placeholder="可多选" style="width: 100%">
-              <el-option v-for="tag in symbolTags" :key="tag.id" :label="tag.label" :value="tag.id">
-                <LatexText :text="tag.label" />
-              </el-option>
+              <el-option-group v-for="group in symbolTags" :key="group.label" :label="group.label">
+                <el-option v-for="tag in group.options" :key="tag.id" :label="tag.label" :value="tag.id">
+                  <LatexText :text="tag.label" />
+                </el-option>
+              </el-option-group>
             </el-select>
             <div class="form-hint">
               已根据题干和选项中的 LaTeX 公式自动匹配
