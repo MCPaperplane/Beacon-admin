@@ -12,6 +12,8 @@ const members = ref<any[]>([])
 const commissions = ref<any[]>([])
 const commissionTotal = ref(0)
 const memberTotal = ref(0)
+const adminOpenidsText = ref('')
+const settingsSaving = ref(false)
 
 const memberQuery = reactive({ page: 1, pageSize: 20, groupId: undefined as number | undefined, keyword: '' })
 const commissionQuery = reactive({ page: 1, pageSize: 20, inviterUserId: undefined as number | undefined, status: '', orderNo: '' })
@@ -31,6 +33,16 @@ function priceRows(existing: any[] | undefined) {
       priceFen: hit ? Number(hit.priceFen || 0) : 0
     }
   })
+}
+
+function defaultGroupPriceRows() {
+  return plans.value.map((plan: any) => ({
+    productId: plan.id,
+    name: plan.name,
+    originPriceFen: actualPlanPrice(plan),
+    // 上架套餐默认以活动价作为推广价，下架套餐默认不配置。
+    priceFen: plan.status === 1 ? actualPlanPrice(plan) : 0
+  }))
 }
 
 function commissionText(row: any) {
@@ -95,15 +107,42 @@ async function loadCommissions() {
   }
 }
 
+async function loadSettings() {
+  try {
+    const data = await api.get('/api/v1/admin/referral/settings')
+    adminOpenidsText.value = (data.adminOpenids || []).join('\n')
+  } catch (e: any) {
+    ElMessage.error(e.message || '加载推广管理员配置失败')
+  }
+}
+
+async function saveSettings() {
+  const list = adminOpenidsText.value
+    .split(/[\n,，;；\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  settingsSaving.value = true
+  try {
+    await api.put('/api/v1/admin/referral/settings', { adminOpenids: list })
+    ElMessage.success('配置已保存')
+    await loadSettings()
+  } catch (e: any) {
+    ElMessage.error(e.message || '保存失败')
+  } finally {
+    settingsSaving.value = false
+  }
+}
+
 function reload() {
   if (activeTab.value === 'groups') void loadGroups()
   else if (activeTab.value === 'members') void loadMembers()
+  else if (activeTab.value === 'settings') void loadSettings()
   else void loadCommissions()
 }
 
 onMounted(async () => {
   await loadPlans()
-  await Promise.all([loadGroups(), loadMembers(), loadCommissions()])
+  await Promise.all([loadGroups(), loadMembers(), loadCommissions(), loadSettings()])
 })
 
 /* ---------- 返佣组 ---------- */
@@ -118,11 +157,11 @@ function openGroupCreate() {
     code: '',
     name: '',
     commissionType: 'rate',
-    ratePercent: 5,
+    ratePercent: 15,
     fixedFen: 0,
     status: 1,
     remark: '',
-    prices: priceRows(undefined)
+    prices: defaultGroupPriceRows()
   })
   groupDialog.value = true
 }
@@ -283,7 +322,7 @@ async function settleMember(row: any) {
       <el-tab-pane label="返佣组" name="groups">
         <div class="toolbar">
           <el-button type="success" @click="openGroupCreate">新增返佣组</el-button>
-          <span class="hint">组内成员默认继承组佣金与套餐优惠价，可对个人单独覆盖。</span>
+          <span class="hint">组内成员默认继承组佣金与套餐优惠价，可对个人单独覆盖。新建时默认按上架套餐活动价配置推广价、15% 配置佣金。</span>
         </div>
         <el-table :data="groups" border>
           <el-table-column prop="id" label="ID" width="70" />
@@ -365,6 +404,22 @@ async function settleMember(row: any) {
           @current-change="loadMembers"
           @size-change="loadMembers"
         />
+      </el-tab-pane>
+
+      <el-tab-pane label="推广管理员" name="settings">
+        <div class="toolbar">
+          <span class="hint">配置小程序端推广管理员 openid，每行一个；管理员可在“我的-邀请返佣-邀请推广”中查看推广组并生成邀请二维码。</span>
+        </div>
+        <el-input
+          v-model="adminOpenidsText"
+          type="textarea"
+          :rows="8"
+          placeholder="每行填写一个 openid"
+          style="max-width: 640px"
+        />
+        <div class="toolbar" style="margin-top: 16px">
+          <el-button type="primary" :loading="settingsSaving" @click="saveSettings">保存配置</el-button>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="佣金流水" name="commissions">
