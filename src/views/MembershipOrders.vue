@@ -21,6 +21,11 @@ const statusType: Record<string, string> = {
   closed: 'info',
   refunded: 'danger'
 }
+const orderTypeMap: Record<string, string> = {
+  purchase: '新购',
+  renewal: '续费',
+  upgrade: '升级'
+}
 
 async function load() {
   loading.value = true
@@ -69,6 +74,10 @@ onMounted(load)
       <el-table-column prop="orderNo" label="订单号" min-width="200" show-overflow-tooltip />
       <el-table-column prop="userId" label="用户ID" width="90" />
       <el-table-column prop="planName" label="套餐" min-width="120" />
+      <el-table-column label="类型" width="90">
+        <template #default="{ row }">{{ row.orderTypeText || orderTypeMap[row.orderType] || '新购' }}</template>
+      </el-table-column>
+      <el-table-column prop="sourceOrderNo" label="原订单号" min-width="200" show-overflow-tooltip />
       <el-table-column prop="durationDays" label="时长(天)" width="100" />
       <el-table-column label="金额" width="110">
         <template #default="{ row }">{{ formatMoney(row.amountFen) }}</template>

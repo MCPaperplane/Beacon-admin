@@ -141,6 +141,14 @@ onMounted(loadAll)
           <el-table-column prop="name" label="名称" min-width="140" />
           <el-table-column prop="version" label="版本" width="70" />
           <el-table-column prop="durationDays" label="时长(天)" width="100" />
+          <el-table-column label="虚拟道具ID" width="140">
+            <template #header>
+              <el-tooltip content="在微信公众平台虚拟支付-道具配置中按该ID创建道具，道具价格需与此处售价一致" placement="top">
+                <span>虚拟道具ID</span>
+              </el-tooltip>
+            </template>
+            <template #default="{ row }">{{ row.virtualGoodsId }}</template>
+          </el-table-column>
           <el-table-column label="售价" width="110">
             <template #default="{ row }">{{ formatMoney(row.priceFen) }}</template>
           </el-table-column>
