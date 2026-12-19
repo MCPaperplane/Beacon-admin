@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
+import { uploadMedia } from '../media'
 import { formatMoney } from '../utils'
 
 const activeTab = ref('plans')
@@ -42,6 +43,7 @@ const dialogVisible = ref(false)
 const dialogType = ref<'plan' | 'channel' | 'trial'>('plan')
 const editingId = ref<number | null>(null)
 const saving = ref(false)
+const uploadingQr = ref(false)
 const form = reactive<any>({})
 const benefitsText = ref('')
 
@@ -51,7 +53,7 @@ function openCreate(type: 'plan' | 'channel' | 'trial') {
   Object.keys(form).forEach((k) => delete form[k])
   benefitsText.value = ''
   if (type === 'plan') {
-    Object.assign(form, { name: '', description: '', durationDays: 30, priceFen: 0, activityPriceFen: 0, activityName: '', originPriceFen: 0, badge: '', benefits: [], status: 1, sort: 0 })
+    Object.assign(form, { name: '', description: '', durationDays: 30, priceFen: 0, activityPriceFen: 0, activityName: '', originPriceFen: 0, badge: '', benefits: [], status: 1, sort: 0, memberGroupQr: '' })
   } else if (type === 'channel') {
     Object.assign(form, { code: '', name: '', status: 1, sort: 0 })
   } else {
@@ -105,6 +107,30 @@ async function remove(type: 'plan' | 'channel' | 'trial', row: any) {
   } catch {
     // 取消或失败
   }
+}
+
+/** 上传套餐的会员专属群二维码图片。 */
+async function uploadMemberGroupQr(event: any) {
+  const file = event?.raw || event?.target?.files?.[0] || event?.file || null
+  if (!file) {
+    return
+  }
+  uploadingQr.value = true
+  try {
+    const resp = await uploadMedia(file)
+    if (resp?.url) {
+      form.memberGroupQr = resp.url
+      ElMessage.success('二维码上传成功')
+    }
+  } catch (e: any) {
+    ElMessage.error(e.message || '二维码上传失败')
+  } finally {
+    uploadingQr.value = false
+  }
+}
+
+function clearMemberGroupQr() {
+  form.memberGroupQr = ''
 }
 
 function titleOf() {
@@ -163,6 +189,11 @@ onMounted(loadAll)
             <template #default="{ row }">{{ formatMoney(row.originPriceFen) }}</template>
           </el-table-column>
           <el-table-column prop="badge" label="角标" width="100" />
+          <el-table-column label="专属群" width="90">
+            <template #default="{ row }">
+              <el-tag :type="row.memberGroupQr ? 'success' : 'info'">{{ row.memberGroupQr ? '已配置' : '未配置' }}</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column prop="sort" label="排序" width="80" />
           <el-table-column label="状态" width="90">
             <template #default="{ row }">
@@ -248,6 +279,21 @@ onMounted(loadAll)
           <el-form-item label="权益">
             <el-input v-model="benefitsText" type="textarea" :rows="4" placeholder="每行一条权益" />
           </el-form-item>
+          <el-form-item label="会员专属群">
+            <div class="group-qr-field">
+              <div class="group-qr-field__preview">
+                <el-image v-if="form.memberGroupQr" :src="form.memberGroupQr" fit="contain" class="group-qr-field__img" />
+                <span v-else class="group-qr-field__empty">未配置</span>
+              </div>
+              <div class="group-qr-field__actions">
+                <el-upload :show-file-list="false" :auto-upload="false" accept="image/*" :on-change="uploadMemberGroupQr">
+                  <el-button type="primary" :loading="uploadingQr">{{ form.memberGroupQr ? '重新上传' : '上传二维码' }}</el-button>
+                </el-upload>
+                <el-button v-if="form.memberGroupQr" link type="danger" @click="clearMemberGroupQr">移除</el-button>
+                <div class="hint">配置后，购买该套餐的用户会收到入群提示，且会员页会展示该二维码。</div>
+              </div>
+            </div>
+          </el-form-item>
         </template>
 
         <template v-if="dialogType === 'channel'">
@@ -300,5 +346,47 @@ onMounted(loadAll)
   display: flex;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.group-qr-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.group-qr-field__preview {
+  width: 120px;
+  height: 120px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fafafa;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.group-qr-field__img {
+  width: 100%;
+  height: 100%;
+}
+
+.group-qr-field__empty {
+  color: #909399;
+  font-size: 12px;
+}
+
+.group-qr-field__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.group-qr-field__actions .hint {
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>
