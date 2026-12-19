@@ -32,7 +32,7 @@ async function passwordLogin() {
   <div class="login-page">
     <el-card class="login-card" shadow="always">
       <div class="head">
-        <h2>Beacon 管理后台</h2>
+        <h2>忆数错题宝管理后台</h2>
         <p>请使用账号密码登录</p>
       </div>
 

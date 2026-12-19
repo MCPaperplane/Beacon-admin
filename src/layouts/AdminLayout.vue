@@ -19,7 +19,7 @@ function logout() {
 <template>
   <el-container class="layout">
     <el-aside width="220px" class="aside">
-      <div class="brand">Beacon 管理后台</div>
+      <div class="brand">忆数错题宝管理后台</div>
       <el-menu :default-active="activeMenu" router class="menu" background-color="#1f2d3d" text-color="#c0c4cc" active-text-color="#409eff">
         <el-menu-item index="/dashboard">数据看板</el-menu-item>
         <el-menu-item index="/users">用户管理</el-menu-item>

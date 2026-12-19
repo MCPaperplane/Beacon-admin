@@ -44,7 +44,7 @@ router.beforeEach((to) => {
 
 router.afterEach((to) => {
   const title = (to.meta.title as string) || ''
-  document.title = title ? `${title} - Beacon 管理后台` : 'Beacon 管理后台'
+  document.title = title ? `${title} - 忆数错题宝管理后台` : '忆数错题宝管理后台'
 })
 
 export default router
