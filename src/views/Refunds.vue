@@ -15,6 +15,7 @@ const createForm = reactive({ orderNo: '', amountFen: 0, reason: '' })
 
 const reviewVisible = ref(false)
 const reviewing = ref(false)
+const reviewRow = ref<any>(null)
 const reviewForm = reactive({ id: 0, action: 'approve', remark: '' })
 
 const statusText: Record<number, string> = { 0: '待审核', 1: '退款中', 2: '已驳回', 3: '已退款', 4: '退款失败' }
@@ -59,6 +60,7 @@ async function submitCreate() {
 }
 
 function openReview(row: any, action: 'approve' | 'reject') {
+  reviewRow.value = row
   reviewForm.id = row.id
   reviewForm.action = action
   reviewForm.remark = ''
@@ -112,6 +114,15 @@ onMounted(load)
         <template #default="{ row }">
           <span>{{ row.viewedCount }} 题</span>
         </template>
+      </el-table-column>
+      <el-table-column label="开通日期" width="160">
+        <template #default="{ row }">{{ row.openedAt ? formatTime(row.openedAt) : '-' }}</template>
+      </el-table-column>
+      <el-table-column label="学习总题量" width="110">
+        <template #default="{ row }">{{ row.bizType === 'membership' ? row.totalLearnedCount + ' 题' : '-' }}</template>
+      </el-table-column>
+      <el-table-column label="本次会员学习" width="120">
+        <template #default="{ row }">{{ row.bizType === 'membership' ? row.periodLearnedCount + ' 题' : '-' }}</template>
       </el-table-column>
       <el-table-column label="免审核" width="80">
         <template #default="{ row }">
@@ -172,6 +183,12 @@ onMounted(load)
     </el-dialog>
 
     <el-dialog v-model="reviewVisible" :title="reviewForm.action === 'approve' ? '通过售后' : '驳回售后'" width="460px">
+      <el-form v-if="reviewRow && reviewRow.bizType === 'membership'" label-width="110px">
+        <el-form-item label="用户ID">{{ reviewRow.userId }}</el-form-item>
+        <el-form-item label="开通日期">{{ reviewRow.openedAt ? formatTime(reviewRow.openedAt) : '-' }}</el-form-item>
+        <el-form-item label="学习总题量">{{ reviewRow.totalLearnedCount }} 题</el-form-item>
+        <el-form-item label="本次会员学习">{{ reviewRow.periodLearnedCount }} 题</el-form-item>
+      </el-form>
       <el-form label-width="90px">
         <el-form-item label="备注">
           <el-input v-model="reviewForm.remark" type="textarea" :rows="3" placeholder="可选" />
