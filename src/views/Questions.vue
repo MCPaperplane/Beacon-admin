@@ -161,17 +161,17 @@ const solutionForm = reactive<any>({
 })
 const assetsText = ref('')
 
-/** 题解预览：按 C 端展示方式渲染当前题解内容。 */
+/** 题解预览：按 C 端展示方式渲染当前题目的全部题解，多个题解与图片上下排列。 */
 const solutionPreviewVisible = ref(false)
-const solutionPreview = ref<any | null>(null)
-/** 多页笔记题解当前展示的图片下标。 */
-const solutionPreviewImageIndex = ref(0)
-const solutionPreviewImages = computed(() =>
-  ((solutionPreview.value?.assets || []) as string[]).filter((url) => !/\.pdf(\?|#|$)/i.test(url))
-)
-const solutionPreviewFiles = computed(() =>
-  ((solutionPreview.value?.assets || []) as string[]).filter((url) => /\.pdf(\?|#|$)/i.test(url))
-)
+const solutionPreviewList = ref<any[]>([])
+
+function solutionPreviewImages(item: any): string[] {
+  return ((item?.assets || []) as string[]).filter((url) => !/\.pdf(\?|#|$)/i.test(url))
+}
+
+function solutionPreviewFiles(item: any): string[] {
+  return ((item?.assets || []) as string[]).filter((url) => /\.pdf(\?|#|$)/i.test(url))
+}
 
 /** 保存题目/题解后弹出的未处理报错，由管理员手动勾选本次修复关联的记录。 */
 const reportVisible = ref(false)
@@ -637,18 +637,8 @@ function openSolutionEdit(row: any) {
 }
 
 function openSolutionPreview(row: any) {
-  solutionPreview.value = row
-  solutionPreviewImageIndex.value = 0
+  solutionPreviewList.value = solutions.value.length ? solutions.value.slice() : [row]
   solutionPreviewVisible.value = true
-}
-
-/** 多页笔记题解左右切换，首尾循环。 */
-function switchSolutionPreviewImage(step: number) {
-  const total = solutionPreviewImages.value.length
-  if (total <= 1) {
-    return
-  }
-  solutionPreviewImageIndex.value = (solutionPreviewImageIndex.value + step + total) % total
 }
 
 async function uploadSolutionAsset(event: any) {
@@ -873,7 +863,7 @@ onMounted(() => {
     <el-table v-loading="loading" :data="list" border>
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="questionNo" label="题号" width="70" />
-      <el-table-column label="题干" min-width="240">
+      <el-table-column label="题干" min-width="240" class-name="stem-column">
         <template #default="{ row }">
           <div class="stem-preview" :class="{ 'stem-preview--rich': hasTallLatex(row.stem) }">
             <LatexText :text="row.stem" />
@@ -1156,88 +1146,80 @@ onMounted(() => {
       </el-form>
     </el-dialog>
 
-    <el-dialog v-model="solutionPreviewVisible" :title="`题解预览 · ${solutionPreview?.title || '未命名'}`" width="760px">
-      <div v-if="solutionPreview" class="solution-preview">
-        <div class="solution-preview__meta">
-          <el-tag size="small">{{ textOf(SOLUTION_TYPE_TEXT, solutionPreview.type) }}</el-tag>
-          <el-tag
-            size="small"
-            :type="solutionPreview.status === 'published' ? 'success' : solutionPreview.status === 'draft' ? 'info' : 'danger'"
-          >
-            {{ textOf(STATUS_TEXT, solutionPreview.status) }}
-          </el-tag>
-          <span>排序 {{ solutionPreview.sort }}</span>
-          <span v-if="solutionPreview.type === 'video' && solutionPreview.durationSeconds">
-            时长 {{ solutionPreview.durationSeconds }} 秒
-          </span>
-        </div>
-
-        <template v-if="solutionPreview.type === 'formula'">
-          <div v-if="solutionPreview.answer" class="solution-preview__block">
-            <div class="solution-preview__label">答案</div>
-            <LatexText :text="solutionPreview.answer" />
+    <el-dialog
+      v-model="solutionPreviewVisible"
+      :title="`题解预览 · #${activeQuestion?.id || ''}`"
+      width="760px"
+      top="6vh"
+      class="solution-preview-dialog"
+    >
+      <div v-if="solutionPreviewList.length" class="solution-preview">
+        <div v-for="item in solutionPreviewList" :key="item.id" class="solution-preview__item">
+          <div class="solution-preview__meta">
+            <el-tag size="small">{{ textOf(SOLUTION_TYPE_TEXT, item.type) }}</el-tag>
+            <el-tag
+              size="small"
+              :type="item.status === 'published' ? 'success' : item.status === 'draft' ? 'info' : 'danger'"
+            >
+              {{ textOf(STATUS_TEXT, item.status) }}
+            </el-tag>
+            <span>排序 {{ item.sort }}</span>
+            <span v-if="item.type === 'video' && item.durationSeconds">
+              时长 {{ item.durationSeconds }} 秒
+            </span>
           </div>
-          <div class="solution-preview__block">
-            <div class="solution-preview__label">正文</div>
-            <LatexText v-if="solutionPreview.content" :text="solutionPreview.content" />
-            <div v-else class="solution-preview__empty">暂无正文</div>
-          </div>
-        </template>
+          <div v-if="item.title" class="solution-preview__title">{{ item.title }}</div>
 
-        <template v-else-if="solutionPreview.type === 'note'">
-          <div v-if="solutionPreviewImages.length" class="solution-preview__viewer">
-            <el-image
-              class="solution-preview__image"
-              :src="solutionPreviewImages[solutionPreviewImageIndex]"
-              :preview-src-list="solutionPreviewImages"
-              :initial-index="solutionPreviewImageIndex"
-              fit="contain"
-              preview-teleported
+          <template v-if="item.type === 'formula'">
+            <div v-if="item.answer" class="solution-preview__block">
+              <div class="solution-preview__label">答案</div>
+              <LatexText :text="item.answer" />
+            </div>
+            <div class="solution-preview__block">
+              <div class="solution-preview__label">正文</div>
+              <LatexText v-if="item.content" :text="item.content" />
+              <div v-else class="solution-preview__empty">暂无正文</div>
+            </div>
+          </template>
+
+          <template v-else-if="item.type === 'note'">
+            <div v-if="solutionPreviewImages(item).length" class="solution-preview__images">
+              <el-image
+                v-for="(url, imageIndex) in solutionPreviewImages(item)"
+                :key="url"
+                class="solution-preview__image"
+                :src="url"
+                :preview-src-list="solutionPreviewImages(item)"
+                :initial-index="imageIndex"
+                fit="contain"
+                preview-teleported
+              />
+            </div>
+            <div v-for="url in solutionPreviewFiles(item)" :key="url" class="solution-preview__file">
+              <el-link :href="url" target="_blank" type="primary">打开 PDF 笔记</el-link>
+            </div>
+            <div v-if="!solutionPreviewImages(item).length && !solutionPreviewFiles(item).length" class="solution-preview__block">
+              <el-link v-if="item.mediaUrl" :href="item.mediaUrl" target="_blank" type="primary">
+                打开笔记文件
+              </el-link>
+              <div v-else class="solution-preview__empty">暂无笔记内容</div>
+            </div>
+          </template>
+
+          <template v-else>
+            <video
+              v-if="item.mediaUrl"
+              class="solution-preview__video"
+              :src="item.mediaUrl"
+              :poster="item.coverUrl || undefined"
+              controls
             />
-            <template v-if="solutionPreviewImages.length > 1">
-              <button
-                class="solution-preview__arrow solution-preview__arrow--prev"
-                type="button"
-                @click="switchSolutionPreviewImage(-1)"
-              >
-                ‹
-              </button>
-              <button
-                class="solution-preview__arrow solution-preview__arrow--next"
-                type="button"
-                @click="switchSolutionPreviewImage(1)"
-              >
-                ›
-              </button>
-              <div class="solution-preview__counter">
-                {{ solutionPreviewImageIndex + 1 }} / {{ solutionPreviewImages.length }}
-              </div>
-            </template>
-          </div>
-          <div v-for="url in solutionPreviewFiles" :key="url" class="solution-preview__file">
-            <el-link :href="url" target="_blank" type="primary">打开 PDF 笔记</el-link>
-          </div>
-          <div v-if="!solutionPreviewImages.length && !solutionPreviewFiles.length" class="solution-preview__block">
-            <el-link v-if="solutionPreview.mediaUrl" :href="solutionPreview.mediaUrl" target="_blank" type="primary">
-              打开笔记文件
-            </el-link>
-            <div v-else class="solution-preview__empty">暂无笔记内容</div>
-          </div>
-        </template>
-
-        <template v-else>
-          <video
-            v-if="solutionPreview.mediaUrl"
-            class="solution-preview__video"
-            :src="solutionPreview.mediaUrl"
-            :poster="solutionPreview.coverUrl || undefined"
-            controls
-          />
-          <div v-else class="solution-preview__empty">暂无视频</div>
-          <div v-if="solutionPreview.mediaUrl" class="solution-preview__file">
-            <el-link :href="solutionPreview.mediaUrl" target="_blank" type="primary">在新窗口打开</el-link>
-          </div>
-        </template>
+            <div v-else class="solution-preview__empty">暂无视频</div>
+            <div v-if="item.mediaUrl" class="solution-preview__file">
+              <el-link :href="item.mediaUrl" target="_blank" type="primary">在新窗口打开</el-link>
+            </div>
+          </template>
+        </div>
       </div>
     </el-dialog>
 
@@ -1333,12 +1315,30 @@ onMounted(() => {
   font-size: 13px;
 }
 .solution-preview {
-  max-height: 70vh;
+  max-height: 72vh;
   overflow-y: auto;
   padding-right: 6px;
 }
-.solution-preview__viewer {
-  position: relative;
+.solution-preview__item {
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.solution-preview__item:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+.solution-preview__title {
+  margin-bottom: 10px;
+  color: var(--el-text-color-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.solution-preview__images {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .solution-preview__image {
   display: block;
@@ -1347,45 +1347,6 @@ onMounted(() => {
   border-radius: 6px;
   overflow: hidden;
   background: var(--el-fill-color-light);
-}
-.solution-preview__arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-.solution-preview__arrow:hover {
-  background: rgba(0, 0, 0, 0.65);
-}
-.solution-preview__arrow--prev {
-  left: 12px;
-}
-.solution-preview__arrow--next {
-  right: 12px;
-}
-.solution-preview__counter {
-  position: absolute;
-  bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 10px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font-size: 12px;
 }
 .solution-preview__video {
   width: 100%;
@@ -1421,22 +1382,19 @@ onMounted(() => {
 .solution-tag {
   margin-right: 4px;
 }
-/* 普通题干保留两行预览，避免长文本把表格行撑得过高 */
-.stem-preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  /* latex-text 是块级子元素，行数截断不一定生效，再用两行高度兜底 */
-  max-height: 3.2em;
-  overflow: hidden;
-  line-height: 1.6;
+/* 题干完整展示，不截断、不显示内部滚动条 */
+:deep(.stem-column .cell) {
+  overflow: visible;
 }
-/* 含矩阵、行列式、大括号、分式等高结构公式时完整展示，宽公式在单元格内横向滚动 */
-.stem-preview--rich {
+.stem-preview {
   display: block;
-  -webkit-line-clamp: unset;
-  max-height: none;
-  overflow: auto;
+  line-height: 1.6;
+  white-space: normal;
+  word-break: break-word;
+  overflow: visible;
+}
+/* 含矩阵、行列式、大括号、分式等高结构公式时同样完整展示 */
+.stem-preview--rich {
   padding-bottom: 2px;
 }
 /* 左对齐保证宽公式超宽时左侧内容不会被居中溢出裁掉 */

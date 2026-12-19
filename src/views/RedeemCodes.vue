@@ -166,7 +166,7 @@ onMounted(async () => {
             <el-tag :type="statusTag(row.status)">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="usedByUserId" label="兑换用户" width="120">
+        <el-table-column prop="usedByUserId" label="兑换用户" width="170">
           <template #default="{ row }">{{ row.usedByUserId || '-' }}</template>
         </el-table-column>
         <el-table-column label="兑换时间" width="170">

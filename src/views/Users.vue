@@ -45,7 +45,7 @@ onMounted(load)
     </div>
 
     <el-table v-loading="loading" :data="list" border>
-      <el-table-column prop="id" label="ID" width="80" />
+      <el-table-column prop="id" label="ID" width="180" />
       <el-table-column prop="nickname" label="昵称" min-width="120" />
       <el-table-column prop="openid" label="OpenID" min-width="200" show-overflow-tooltip />
       <el-table-column label="会员" width="100">

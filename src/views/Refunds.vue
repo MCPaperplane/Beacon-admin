@@ -7,7 +7,7 @@ import { formatMoney, formatTime } from '../utils'
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
-const query = reactive({ page: 1, pageSize: 20, userId: undefined, orderNo: '', refundNo: '', status: '' })
+const query = reactive({ page: 1, pageSize: 20, userId: '', orderNo: '', refundNo: '', status: '' })
 
 const createVisible = ref(false)
 const creating = ref(false)
@@ -87,7 +87,7 @@ onMounted(load)
     <div class="toolbar">
       <el-input v-model="query.orderNo" placeholder="订单号" clearable style="width: 190px" />
       <el-input v-model="query.refundNo" placeholder="售后单号" clearable style="width: 190px" />
-      <el-input v-model.number="query.userId" placeholder="用户ID" clearable style="width: 130px" />
+      <el-input v-model="query.userId" placeholder="用户ID" clearable style="width: 180px" />
       <el-select v-model="query.status" placeholder="状态" clearable style="width: 130px">
         <el-option label="待审核" value="pending" />
         <el-option label="退款中" value="processing" />
@@ -103,7 +103,7 @@ onMounted(load)
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="refundNo" label="售后单号" min-width="190" show-overflow-tooltip />
       <el-table-column prop="orderNo" label="订单号" min-width="190" show-overflow-tooltip />
-      <el-table-column prop="userId" label="用户ID" width="90" />
+      <el-table-column prop="userId" label="用户ID" width="170" />
       <el-table-column label="金额" width="110">
         <template #default="{ row }">{{ formatMoney(row.amountFen) }}</template>
       </el-table-column>

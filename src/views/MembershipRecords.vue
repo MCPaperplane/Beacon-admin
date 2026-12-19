@@ -7,11 +7,11 @@ import { formatTime } from '../utils'
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
-const query = reactive({ page: 1, pageSize: 20, userId: undefined, sourceType: '', channel: '' })
+const query = reactive({ page: 1, pageSize: 20, userId: '', sourceType: '', channel: '' })
 
 const grantVisible = ref(false)
 const granting = ref(false)
-const grantForm = reactive({ userId: undefined, durationDays: 30, title: '后台赠送', channelCode: '', remark: '' })
+const grantForm = reactive({ userId: '', durationDays: 30, title: '后台赠送', channelCode: '', remark: '' })
 
 async function load() {
   loading.value = true
@@ -29,18 +29,19 @@ async function load() {
 }
 
 function openGrant() {
-  Object.assign(grantForm, { userId: undefined, durationDays: 30, title: '后台赠送', channelCode: '', remark: '' })
+  Object.assign(grantForm, { userId: '', durationDays: 30, title: '后台赠送', channelCode: '', remark: '' })
   grantVisible.value = true
 }
 
 async function submitGrant() {
-  if (!grantForm.userId) {
+  const userId = String(grantForm.userId || '').trim()
+  if (!userId) {
     ElMessage.warning('请填写用户ID')
     return
   }
   granting.value = true
   try {
-    await api.post('/api/v1/admin/membership/records/grant', grantForm)
+    await api.post('/api/v1/admin/membership/records/grant', { ...grantForm, userId })
     ElMessage.success('赠送成功')
     grantVisible.value = false
     await load()
@@ -68,7 +69,7 @@ onMounted(load)
 <template>
   <el-card>
     <div class="toolbar">
-      <el-input v-model.number="query.userId" placeholder="用户ID" clearable style="width: 140px" />
+      <el-input v-model="query.userId" placeholder="用户ID" clearable style="width: 180px" />
       <el-input v-model="query.sourceType" placeholder="来源类型" clearable style="width: 160px" />
       <el-input v-model="query.channel" placeholder="渠道" clearable style="width: 140px" />
       <el-button type="primary" @click="query.page = 1; load()">查询</el-button>
@@ -77,7 +78,7 @@ onMounted(load)
 
     <el-table v-loading="loading" :data="list" border>
       <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column prop="userId" label="用户ID" width="90" />
+      <el-table-column prop="userId" label="用户ID" width="170" />
       <el-table-column prop="sourceType" label="来源" width="120" />
       <el-table-column prop="title" label="标题" min-width="140" />
       <el-table-column prop="durationDays" label="时长(天)" width="100" />
@@ -115,7 +116,7 @@ onMounted(load)
 
     <el-dialog v-model="grantVisible" title="赠送会员" width="480px">
       <el-form label-width="100px">
-        <el-form-item label="用户ID"><el-input-number v-model="grantForm.userId" :min="1" /></el-form-item>
+        <el-form-item label="用户ID"><el-input v-model="grantForm.userId" placeholder="请输入用户ID" /></el-form-item>
         <el-form-item label="时长(天)"><el-input-number v-model="grantForm.durationDays" :min="1" /></el-form-item>
         <el-form-item label="标题"><el-input v-model="grantForm.title" /></el-form-item>
         <el-form-item label="渠道编码"><el-input v-model="grantForm.channelCode" /></el-form-item>

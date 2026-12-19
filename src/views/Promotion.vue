@@ -13,7 +13,7 @@ const rewardInfo = ref({ planName: '', days: 0 })
 const rewardLoading = ref(false)
 const rewards = ref<any[]>([])
 const rewardTotal = ref(0)
-const query = reactive({ page: 1, pageSize: 20, inviterUserId: undefined as number | undefined })
+const query = reactive({ page: 1, pageSize: 20, inviterUserId: undefined as string | undefined })
 
 function planLabel(plan: any) {
   return `${plan.name}（${plan.durationDays} 天${plan.status === 1 ? '' : '，已下架'}）`
@@ -128,15 +128,15 @@ onMounted(async () => {
         <div class="card-head">
           <span>奖励发放记录</span>
           <div class="toolbar">
-            <el-input-number v-model="query.inviterUserId" :min="0" placeholder="推广人用户 ID" controls-position="right" style="width: 180px" />
+            <el-input v-model="query.inviterUserId" placeholder="推广人用户 ID" clearable style="width: 180px" />
             <el-button type="primary" @click="searchRewards">查询</el-button>
           </div>
         </div>
       </template>
 
       <el-table v-loading="rewardLoading" :data="rewards" stripe>
-        <el-table-column prop="inviterUserId" label="推广人" width="110" />
-        <el-table-column prop="inviteeUserId" label="被邀请人" width="110" />
+        <el-table-column prop="inviterUserId" label="推广人" width="170" />
+        <el-table-column prop="inviteeUserId" label="被邀请人" width="170" />
         <el-table-column prop="orderNo" label="会员订单号" width="190" />
         <el-table-column prop="code" label="奖励兑换码" width="150" />
         <el-table-column label="奖励" min-width="160">

@@ -7,7 +7,7 @@ import { formatMoney, formatTime } from '../utils'
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
-const query = reactive({ page: 1, pageSize: 20, userId: undefined, orderNo: '', status: '' })
+const query = reactive({ page: 1, pageSize: 20, userId: '', orderNo: '', status: '' })
 
 const statusMap: Record<string, string> = {
   created: '待支付',
@@ -60,7 +60,7 @@ onMounted(load)
   <el-card>
     <div class="toolbar">
       <el-input v-model="query.orderNo" placeholder="订单号" clearable style="width: 200px" />
-      <el-input v-model.number="query.userId" placeholder="用户ID" clearable style="width: 140px" />
+      <el-input v-model="query.userId" placeholder="用户ID" clearable style="width: 180px" />
       <el-select v-model="query.status" placeholder="状态" clearable style="width: 140px">
         <el-option label="待支付" value="created" />
         <el-option label="已支付" value="paid" />
@@ -72,7 +72,7 @@ onMounted(load)
 
     <el-table v-loading="loading" :data="list" border>
       <el-table-column prop="orderNo" label="订单号" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="userId" label="用户ID" width="90" />
+      <el-table-column prop="userId" label="用户ID" width="170" />
       <el-table-column prop="planName" label="套餐" min-width="120" />
       <el-table-column label="类型" width="90">
         <template #default="{ row }">{{ row.orderTypeText || orderTypeMap[row.orderType] || '新购' }}</template>

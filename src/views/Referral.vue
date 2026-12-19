@@ -16,7 +16,7 @@ const adminOpenidsText = ref('')
 const settingsSaving = ref(false)
 
 const memberQuery = reactive({ page: 1, pageSize: 20, groupId: undefined as number | undefined, keyword: '' })
-const commissionQuery = reactive({ page: 1, pageSize: 20, inviterUserId: undefined as number | undefined, status: '', orderNo: '' })
+const commissionQuery = reactive({ page: 1, pageSize: 20, inviterUserId: undefined as string | undefined, status: '', orderNo: '' })
 const commissionRange = ref<any>(null)
 
 function actualPlanPrice(plan: any) {
@@ -230,7 +230,7 @@ const memberForm = reactive<any>({})
 function openMemberCreate() {
   memberEditingId.value = null
   Object.assign(memberForm, {
-    userId: undefined,
+    userId: '',
     groupId: groups.value[0]?.id || 0,
     commissionType: '',
     ratePercent: 0,
@@ -258,7 +258,8 @@ function openMemberEdit(row: any) {
 }
 
 async function saveMember() {
-  if (!memberEditingId.value && !memberForm.userId) {
+  const userId = String(memberForm.userId || '').trim()
+  if (!memberEditingId.value && !userId) {
     ElMessage.warning('请填写用户 ID')
     return
   }
@@ -272,7 +273,7 @@ async function saveMember() {
     remark: memberForm.remark,
     prices: (memberForm.prices || []).map((item: any) => ({ productId: item.productId, priceFen: Math.round(Number(item.priceFen || 0)) }))
   }
-  if (!memberEditingId.value) payload.userId = Number(memberForm.userId)
+  if (!memberEditingId.value) payload.userId = userId
   memberSaving.value = true
   try {
     if (memberEditingId.value) await api.put(`/api/v1/admin/referral/members/${memberEditingId.value}`, payload)
@@ -365,7 +366,7 @@ async function settleMember(row: any) {
           <el-button type="success" @click="openMemberCreate">添加成员</el-button>
         </div>
         <el-table :data="members" border>
-          <el-table-column prop="userId" label="用户ID" width="90" />
+          <el-table-column prop="userId" label="用户ID" width="170" />
           <el-table-column prop="nickname" label="昵称" min-width="120" />
           <el-table-column prop="phone" label="手机号" width="130" />
           <el-table-column prop="groupName" label="所属组" width="120" />
@@ -424,7 +425,7 @@ async function settleMember(row: any) {
 
       <el-tab-pane label="佣金流水" name="commissions">
         <div class="toolbar">
-          <el-input v-model.number="commissionQuery.inviterUserId" placeholder="邀请人用户ID" clearable style="width: 150px" />
+          <el-input v-model="commissionQuery.inviterUserId" placeholder="邀请人用户ID" clearable style="width: 180px" />
           <el-select v-model="commissionQuery.status" placeholder="全部状态" clearable style="width: 140px">
             <el-option label="待结算" value="pending" />
             <el-option label="已结算" value="settled" />
@@ -448,8 +449,8 @@ async function settleMember(row: any) {
               <el-tag :type="row.type === 'reversal' ? 'warning' : 'success'">{{ row.type === 'reversal' ? '冲正' : '佣金' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="inviterUserId" label="邀请人" width="100" />
-          <el-table-column prop="inviteeUserId" label="被邀请人" width="100" />
+          <el-table-column prop="inviterUserId" label="邀请人" width="170" />
+          <el-table-column prop="inviteeUserId" label="被邀请人" width="170" />
           <el-table-column prop="inviteCode" label="邀请码" width="110" />
           <el-table-column label="订单实付" width="110">
             <template #default="{ row }">{{ formatMoney(row.baseAmountFen) }}</template>
@@ -526,7 +527,7 @@ async function settleMember(row: any) {
     <el-dialog v-model="memberDialog" :title="memberEditingId ? '编辑返佣成员' : '添加返佣成员'" width="640px">
       <el-form label-width="110px">
         <el-form-item label="用户ID">
-          <el-input-number v-model="memberForm.userId" :min="1" :disabled="!!memberEditingId" />
+          <el-input v-model="memberForm.userId" placeholder="请输入用户ID" :disabled="!!memberEditingId" />
         </el-form-item>
         <el-form-item label="所属组">
           <el-select v-model="memberForm.groupId" style="width: 220px">
